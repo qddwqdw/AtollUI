@@ -32,7 +32,7 @@
 环境要求：JDK 17+、Android SDK（API 36 + build-tools 35）。
 
 ```sh
-git clone <your-repo-url> AtollUI
+git clone https://github.com/qddwqdw/AtollUI.git AtollUI
 cd AtollUI
 echo "sdk.dir=/path/to/android-sdk" > local.properties
 
