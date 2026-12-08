@@ -14,6 +14,7 @@ import de.robv.android.xposed.XSharedPreferences
 import de.robv.android.xposed.XposedBridge
 import io.github.atollui.config.IslandConfig
 import io.github.atollui.config.IslandIPC
+import io.github.atollui.island.model.CompactStyle
 import io.github.atollui.island.model.IslandAction
 import io.github.atollui.island.model.IslandItem
 import io.github.atollui.island.model.IslandStateManager
@@ -23,6 +24,7 @@ import io.github.atollui.island.modules.LiveActivityModule
 import io.github.atollui.island.modules.MediaModule
 import io.github.atollui.island.modules.NotificationModule
 import io.github.atollui.island.modules.SystemStateModule
+import io.github.atollui.island.ui.IslandIconType
 import io.github.atollui.island.ui.IslandOverlayController
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -53,12 +55,12 @@ object IslandEngine {
 
         try {
             currentConfig = loadInitialConfig(ctx)
-            stateManager = IslandStateManager { primary, _, count ->
+            stateManager = IslandStateManager { primary, secondary, count ->
                 if (Looper.myLooper() == Looper.getMainLooper()) {
-                    overlayController.onActiveStateChanged(primary, count)
+                    overlayController.onActiveStateChanged(primary, secondary, count)
                 } else {
                     mainHandler.post {
-                        overlayController.onActiveStateChanged(primary, count)
+                        overlayController.onActiveStateChanged(primary, secondary, count)
                     }
                 }
             }
@@ -221,19 +223,31 @@ object IslandEngine {
                 progress = 42,
                 isPlaying = true,
                 expiresAtMs = now + 5000L,
+                actions = listOf(
+                    IslandAction(label = "上一首", actionTag = MediaModule.ACTION_PREV, iconType = IslandIconType.MEDIA_PREV),
+                    IslandAction(label = "暂停", actionTag = MediaModule.ACTION_PLAY_PAUSE, iconType = IslandIconType.MEDIA_PAUSE),
+                    IslandAction(label = "下一首", actionTag = MediaModule.ACTION_NEXT, iconType = IslandIconType.MEDIA_NEXT),
+                ),
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.MEDIA,
+                iconType = IslandIconType.MUSIC_FALLBACK,
+                expandedIconType = IslandIconType.MUSIC_FALLBACK,
             )
             "charging" -> IslandItem(
                 id = "preview:capsule",
                 moduleType = ModuleType.PREVIEW,
                 priority = IslandItem.PRIORITY_PREVIEW,
-                title = "超级闪充 · 88%",
-                subtitle = "充电状态胶囊预览",
+                title = "正在充电",
+                subtitle = "超级闪充 · 当前电量 88%",
                 badgeText = "88%",
-                accentColor = 0xFF34D399.toInt(),
+                accentColor = 0xFF64FD47.toInt(),
                 progress = 88,
                 expiresAtMs = now + 4500L,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.SYSTEM_TEXT_LEFT,
+                iconType = IslandIconType.CHARGING_BOLT_CIRCLE,
+                expandedIconType = IslandIconType.CHARGING_BOLT_CIRCLE,
+                rightIconType = IslandIconType.BATTERY_CHARGING,
             )
             "bluetooth" -> IslandItem(
                 id = "preview:capsule",
@@ -242,10 +256,14 @@ object IslandEngine {
                 title = "AirPods Pro",
                 subtitle = "蓝牙设备已连接 · 电量 90%",
                 badgeText = "90%",
-                accentColor = 0xFF3B82F6.toInt(),
+                accentColor = 0xFF64FD47.toInt(),
                 progress = 90,
                 expiresAtMs = now + 4500L,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.SYSTEM_TEXT_LEFT,
+                iconType = IslandIconType.HEADPHONES,
+                expandedIconType = IslandIconType.HEADPHONES,
+                rightIconType = IslandIconType.BLUETOOTH_PILL,
             )
             "timer" -> IslandItem(
                 id = "preview:capsule",
@@ -253,11 +271,14 @@ object IslandEngine {
                 priority = IslandItem.PRIORITY_PREVIEW,
                 title = "倒计时",
                 subtitle = "实时活动计时预览",
-                accentColor = 0xFFFF9F0A.toInt(),
+                accentColor = 0xFFF79C00.toInt(),
                 chronometerBaseElapsedMs = SystemClock.elapsedRealtime() + 185_000L,
                 isCountDown = true,
                 expiresAtMs = now + 5500L,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.TIMER,
+                iconType = IslandIconType.TIMER_COUNTDOWN,
+                expandedIconType = IslandIconType.TIMER_COUNTDOWN,
             )
             "call" -> IslandItem(
                 id = "preview:capsule",
@@ -268,9 +289,17 @@ object IslandEngine {
                 accentColor = 0xFF30D158.toInt(),
                 chronometerBaseElapsedMs = SystemClock.elapsedRealtime() - 24_000L,
                 isCountDown = false,
-                actions = listOf(IslandAction("静音"), IslandAction("挂断")),
+                actions = listOf(
+                    IslandAction("静音", iconType = IslandIconType.CALL_MUTE_CIRCLE),
+                    IslandAction("免提", iconType = IslandIconType.CALL_SPEAKER_CIRCLE),
+                    IslandAction("挂断", iconType = IslandIconType.CALL_HANGUP_CIRCLE),
+                ),
                 expiresAtMs = now + 5500L,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.CALL,
+                iconType = IslandIconType.CONTACT_DUMMY,
+                expandedIconType = IslandIconType.CONTACT_DUMMY,
+                rightIconType = IslandIconType.CALL_HANDSET,
             )
             "geometry" -> IslandItem(
                 id = "preview:capsule",
@@ -279,9 +308,12 @@ object IslandEngine {
                 title = "位置尺寸对齐中",
                 subtitle = "X=${currentConfig.offsetXdp}dp Y=${currentConfig.offsetYdp}dp",
                 badgeText = "${currentConfig.pillWidthDp}x${currentConfig.pillHeightDp}",
-                accentColor = 0xFF60A5FA.toInt(),
+                accentColor = 0xFF3B82F6.toInt(),
                 expiresAtMs = now + 4500L,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.STANDARD,
+                iconType = IslandIconType.GEOMETRY_ALIGN,
+                expandedIconType = IslandIconType.GEOMETRY_ALIGN,
             )
             else -> IslandItem(
                 id = "preview:capsule",
@@ -289,10 +321,13 @@ object IslandEngine {
                 priority = IslandItem.PRIORITY_PREVIEW,
                 title = "AtollUI 消息预览",
                 subtitle = "无无障碍低功耗运行于 SystemUI 内核",
-                badgeText = "预览",
-                accentColor = 0xFF60A5FA.toInt(),
+                badgeText = "新消息",
+                accentColor = 0xFF0B84C6.toInt(),
                 expiresAtMs = now + 4500L,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.STANDARD,
+                iconType = IslandIconType.NOTIFICATION_DEFAULT,
+                rightIconType = IslandIconType.REPLY_BUBBLE,
             )
         }
         stateManager.upsert(item, now)

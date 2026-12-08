@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import io.github.atollui.config.IslandConfig
 import io.github.atollui.config.IslandIPC
 import io.github.atollui.ui.AppFilterBottomSheet
@@ -49,7 +51,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            AtollUiApp()
+            CompositionLocalProvider(
+                LocalNavigationEventDispatcherOwner provides this@MainActivity,
+            ) {
+                AtollUiApp()
+            }
         }
     }
 }
@@ -190,14 +196,14 @@ private fun AtollUiApp() {
                         },
                     )
                 }
+
+                AppFilterBottomSheet(
+                    show = showAppFilter,
+                    config = config,
+                    repository = repository,
+                    onUpdateConfig = updateConfig,
+                )
             }
         }
-
-        AppFilterBottomSheet(
-            show = showAppFilter,
-            config = config,
-            repository = repository,
-            onUpdateConfig = updateConfig,
-        )
     }
 }

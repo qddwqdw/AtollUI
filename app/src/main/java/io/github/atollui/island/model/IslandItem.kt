@@ -3,6 +3,7 @@ package io.github.atollui.island.model
 import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.media.session.MediaController
+import io.github.atollui.island.ui.IslandIconType
 
 enum class ModuleType {
     NOTIFICATION,
@@ -12,10 +13,22 @@ enum class ModuleType {
     PREVIEW,
 }
 
+enum class CompactStyle {
+    STANDARD,
+    SYSTEM_TEXT_LEFT,
+    RINGER,
+    MEDIA,
+    TIMER,
+    CALL,
+    RECORDING,
+    DOWNLOAD,
+}
+
 data class IslandAction(
     val label: String,
     val pendingIntent: PendingIntent? = null,
     val actionTag: String = "",
+    val iconType: IslandIconType = IslandIconType.NONE,
 )
 
 data class IslandItem(
@@ -39,6 +52,11 @@ data class IslandItem(
     val mediaController: MediaController? = null,
     val packageName: String? = null,
     val updatedAtMs: Long = 0L,
+    val compactLayoutStyle: CompactStyle = CompactStyle.STANDARD,
+    val iconType: IslandIconType = IslandIconType.NOTIFICATION_DEFAULT,
+    val expandedIconType: IslandIconType = IslandIconType.NONE,
+    val rightIconType: IslandIconType = IslandIconType.NONE,
+    val shakeOnShow: Boolean = false,
 ) {
     companion object {
         const val PRIORITY_PREVIEW = 110

@@ -11,9 +11,11 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.BatteryManager
 import io.github.atollui.config.IslandConfig
+import io.github.atollui.island.model.CompactStyle
 import io.github.atollui.island.model.IslandItem
 import io.github.atollui.island.model.IslandStateManager
 import io.github.atollui.island.model.ModuleType
+import io.github.atollui.island.ui.IslandIconType
 
 class SystemStateModule(
     private val stateManager: IslandStateManager,
@@ -141,18 +143,30 @@ class SystemStateModule(
     private fun emitChargingStats(pct: Int, plugged: Int, status: Int) {
         val now = System.currentTimeMillis()
         val isCharging = plugged != 0
+        val isFull = status == BatteryManager.BATTERY_STATUS_FULL
+        val isLow = !isCharging && pct in 0..20
+
         val title = when {
-            status == BatteryManager.BATTERY_STATUS_FULL -> "已充满"
+            isFull -> "已充满"
             isCharging && plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS -> "无线充电中"
             isCharging -> "正在充电"
-            else -> "已断开充电器"
+            isLow -> "电量低"
+            else -> "已断开充电"
         }
         val sub = if (pct >= 0) "当前电量 $pct%" else ""
         val accent = when {
-            status == BatteryManager.BATTERY_STATUS_FULL || isCharging -> 0xFF34D399.toInt()
-            pct in 0..20 -> 0xFFFF9F0A.toInt()
-            else -> 0xFF9CA3AF.toInt()
+            isFull || isCharging -> 0xFF64FD47.toInt()
+            isLow -> 0xFFFF3D33.toInt()
+            else -> 0xFFFFFFFF.toInt()
         }
+        val pillBatteryIcon = when {
+            isFull -> IslandIconType.BATTERY_FULL
+            isCharging -> IslandIconType.BATTERY_CHARGING
+            isLow -> IslandIconType.BATTERY_LOW
+            else -> IslandIconType.BATTERY_DISCHARGING
+        }
+        val expIcon = if (isCharging && !isFull) IslandIconType.CHARGING_BOLT_CIRCLE else IslandIconType.BATTERY_CIRCLE
+
         stateManager.upsert(
             IslandItem(
                 id = "sys:charging",
@@ -165,6 +179,10 @@ class SystemStateModule(
                 progress = if (pct >= 0) pct else -1,
                 expiresAtMs = now + 3200L,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.SYSTEM_TEXT_LEFT,
+                iconType = expIcon,
+                expandedIconType = expIcon,
+                rightIconType = pillBatteryIcon,
             ),
             nowMs = now,
         )
@@ -180,11 +198,12 @@ class SystemStateModule(
         }
         @Suppress("DEPRECATION")
         val device: BluetoothDevice? = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-        val name = try {
+        val rawName = try {
             device?.name?.trim().orEmpty().ifEmpty { "蓝牙音频设备" }
         } catch (_: Throwable) {
             "蓝牙音频设备"
         }
+        val shortName = if (rawName.length > 12) rawName.substring(0, 12) + "..." else rawName
         val bat = try {
             val m = device?.javaClass?.getMethod("getBatteryLevel")
             (m?.invoke(device) as? Int)?.takeIf { it in 0..100 } ?: -1
@@ -197,13 +216,17 @@ class SystemStateModule(
                 id = "sys:bluetooth",
                 moduleType = ModuleType.SYSTEM_STATE,
                 priority = IslandItem.PRIORITY_SYSTEM_ALERT,
-                title = name,
-                subtitle = if (bat >= 0) "设备已连接 · 电量 $bat%" else "设备已连接",
-                badgeText = if (bat >= 0) "$bat%" else "BT",
-                accentColor = 0xFF3B82F6.toInt(),
+                title = shortName,
+                subtitle = if (bat >= 0) "$rawName · 电量 $bat%" else "$rawName · 设备已连接",
+                badgeText = if (bat >= 0) "$bat%" else "",
+                accentColor = 0xFF64FD47.toInt(),
                 progress = if (bat >= 0) bat else -1,
                 expiresAtMs = now + 3500L,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.SYSTEM_TEXT_LEFT,
+                iconType = IslandIconType.HEADPHONES,
+                expandedIconType = IslandIconType.HEADPHONES,
+                rightIconType = IslandIconType.BLUETOOTH_PILL,
             ),
             nowMs = now,
         )
@@ -213,10 +236,10 @@ class SystemStateModule(
         val mode = intent.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1)
         if (mode == -1 || mode == lastRingerMode) return
         lastRingerMode = mode
-        val (title, badge, color) = when (mode) {
-            AudioManager.RINGER_MODE_SILENT -> Triple("静音模式", "静音", 0xFFEF4444.toInt())
-            AudioManager.RINGER_MODE_VIBRATE -> Triple("仅振动", "振动", 0xFFF59E0B.toInt())
-            else -> Triple("响铃模式", "响铃", 0xFF34D399.toInt())
+        val (title, color, iconType, shake) = when (mode) {
+            AudioManager.RINGER_MODE_SILENT -> RingerMeta("静音", 0xFFF23E24.toInt(), IslandIconType.RINGER_SILENT, true)
+            AudioManager.RINGER_MODE_VIBRATE -> RingerMeta("振动", 0xFFF23E24.toInt(), IslandIconType.RINGER_VIBRATE, true)
+            else -> RingerMeta("响铃", 0xFFFFFFFF.toInt(), IslandIconType.RINGER_SOUND, false)
         }
         val now = System.currentTimeMillis()
         stateManager.upsert(
@@ -226,12 +249,23 @@ class SystemStateModule(
                 priority = IslandItem.PRIORITY_SYSTEM_ALERT,
                 title = title,
                 subtitle = "声音模式已切换",
-                badgeText = badge,
+                badgeText = title,
                 accentColor = color,
                 expiresAtMs = now + 2600L,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.RINGER,
+                iconType = iconType,
+                expandedIconType = iconType,
+                shakeOnShow = shake,
             ),
             nowMs = now,
         )
     }
+
+    private data class RingerMeta(
+        val title: String,
+        val color: Int,
+        val iconType: IslandIconType,
+        val shake: Boolean,
+    )
 }

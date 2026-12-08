@@ -9,10 +9,12 @@ import android.os.Looper
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import io.github.atollui.config.IslandConfig
+import io.github.atollui.island.model.CompactStyle
 import io.github.atollui.island.model.IslandAction
 import io.github.atollui.island.model.IslandItem
 import io.github.atollui.island.model.IslandStateManager
 import io.github.atollui.island.model.ModuleType
+import io.github.atollui.island.ui.IslandIconType
 import io.github.atollui.island.util.BitmapUtils
 
 class LiveActivityModule(
@@ -29,7 +31,6 @@ class LiveActivityModule(
 
     private val recordingCallback = object : AudioManager.AudioRecordingCallback() {
         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
-            val ctx = appContext ?: return
             if (!config.enabled || !config.moduleLiveActivity || !config.liveRecording) {
                 stateManager.remove(RECORDING_ID)
                 return
@@ -50,6 +51,9 @@ class LiveActivityModule(
                         isCountDown = false,
                         isPlaying = true,
                         updatedAtMs = System.currentTimeMillis(),
+                        compactLayoutStyle = CompactStyle.RECORDING,
+                        iconType = IslandIconType.RECORDING_PILL,
+                        expandedIconType = IslandIconType.RECORDING_CIRCLE,
                     )
                 )
             } else {
@@ -103,8 +107,8 @@ class LiveActivityModule(
                 .ifEmpty { BitmapUtils.resolveAppLabel(ctx, sbn.packageName) }
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
                 .ifEmpty { "通话中" }
-            val bmp = BitmapUtils.fromIcon(ctx, n.getLargeIcon() ?: n.smallIcon, sbn.packageName, 72)
-            val acts = extractActions(n)
+            val bmp = n.getLargeIcon()?.let { BitmapUtils.fromIcon(ctx, it, sbn.packageName, 72) }
+            val acts = extractCallActions(n)
             val baseElapsed = if (n.`when` > 0) {
                 SystemClock.elapsedRealtime() + (n.`when` - System.currentTimeMillis())
             } else {
@@ -123,6 +127,10 @@ class LiveActivityModule(
                     contentIntent = n.contentIntent,
                     actions = acts,
                     packageName = sbn.packageName,
+                    compactLayoutStyle = CompactStyle.CALL,
+                    iconType = IslandIconType.CONTACT_DUMMY,
+                    expandedIconType = IslandIconType.CONTACT_DUMMY,
+                    rightIconType = IslandIconType.CALL_HANDSET,
                 )
             )
             return true
@@ -137,7 +145,7 @@ class LiveActivityModule(
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
                 .ifEmpty { if (isCountDown) "计时器" else "秒表" }
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-            val bmp = BitmapUtils.fromIcon(ctx, n.smallIcon, sbn.packageName, 64)
+            val timerIcon = if (isCountDown) IslandIconType.TIMER_COUNTDOWN else IslandIconType.STOPWATCH
             val baseElapsed = SystemClock.elapsedRealtime() + (n.`when` - System.currentTimeMillis())
             stateManager.upsert(
                 IslandItem(
@@ -146,13 +154,16 @@ class LiveActivityModule(
                     priority = IslandItem.PRIORITY_LIVE_ACTIVITY + 2,
                     title = title,
                     subtitle = text,
-                    accentColor = 0xFFFF9F0A.toInt(),
-                    icon = bmp,
+                    accentColor = 0xFFF79C00.toInt(),
+                    icon = null,
                     chronometerBaseElapsedMs = baseElapsed,
                     isCountDown = isCountDown,
                     contentIntent = n.contentIntent,
                     actions = extractActions(n),
                     packageName = sbn.packageName,
+                    compactLayoutStyle = CompactStyle.TIMER,
+                    iconType = timerIcon,
+                    expandedIconType = timerIcon,
                 )
             )
             return true
@@ -171,7 +182,6 @@ class LiveActivityModule(
                 .ifEmpty { "正在下载" }
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
                 .ifEmpty { "$pct%" }
-            val bmp = BitmapUtils.fromIcon(ctx, n.getLargeIcon() ?: n.smallIcon, sbn.packageName, 64)
             stateManager.upsert(
                 IslandItem(
                     id = "dl:${sbn.key}",
@@ -181,11 +191,14 @@ class LiveActivityModule(
                     subtitle = text,
                     badgeText = "$pct%",
                     accentColor = 0xFF0A84FF.toInt(),
-                    icon = bmp,
+                    icon = null,
                     progress = pct,
                     progressMax = 100,
                     contentIntent = n.contentIntent,
                     packageName = sbn.packageName,
+                    compactLayoutStyle = CompactStyle.DOWNLOAD,
+                    iconType = IslandIconType.DOWNLOAD_PROGRESS,
+                    expandedIconType = IslandIconType.DOWNLOAD_PROGRESS,
                 )
             )
             return true
@@ -208,6 +221,31 @@ class LiveActivityModule(
             if (t.isNotEmpty() && a.actionIntent != null) {
                 list.add(IslandAction(label = t, pendingIntent = a.actionIntent))
                 if (list.size >= 2) break
+            }
+        }
+        return list
+    }
+
+    private fun extractCallActions(n: Notification): List<IslandAction> {
+        val src = n.actions ?: return emptyList()
+        val list = ArrayList<IslandAction>(3)
+        for (a in src) {
+            val t = a?.title?.toString()?.trim().orEmpty()
+            if (t.isNotEmpty() && a.actionIntent != null) {
+                val lower = t.lowercase()
+                val iconType = when {
+                    lower.contains("挂断") || lower.contains("decline") || lower.contains("end") || lower.contains("hang") || lower.contains("拒绝") ->
+                        IslandIconType.CALL_HANGUP_CIRCLE
+                    lower.contains("接听") || lower.contains("answer") || lower.contains("accept") ->
+                        IslandIconType.CALL_ANSWER_CIRCLE
+                    lower.contains("静音") || lower.contains("mute") ->
+                        IslandIconType.CALL_MUTE_CIRCLE
+                    lower.contains("扬声器") || lower.contains("免提") || lower.contains("speaker") ->
+                        IslandIconType.CALL_SPEAKER_CIRCLE
+                    else -> IslandIconType.NONE
+                }
+                list.add(IslandAction(label = t, pendingIntent = a.actionIntent, iconType = iconType))
+                if (list.size >= 3) break
             }
         }
         return list

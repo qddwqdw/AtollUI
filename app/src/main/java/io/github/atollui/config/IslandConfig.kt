@@ -19,7 +19,7 @@ object IslandIPC {
     const val EXTRA_VERSION = "mod_version"
     const val EXTRA_ACTIVE_MODULES = "active_modules"
 
-    const val MOD_VERSION = "1.0.0"
+    const val MOD_VERSION = "1.0.1"
 }
 
 data class IslandConfig(

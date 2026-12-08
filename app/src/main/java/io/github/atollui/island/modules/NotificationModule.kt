@@ -4,10 +4,12 @@ import android.app.Notification
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import io.github.atollui.config.IslandConfig
+import io.github.atollui.island.model.CompactStyle
 import io.github.atollui.island.model.IslandAction
 import io.github.atollui.island.model.IslandItem
 import io.github.atollui.island.model.IslandStateManager
 import io.github.atollui.island.model.ModuleType
+import io.github.atollui.island.ui.IslandIconType
 import io.github.atollui.island.util.BitmapUtils
 
 class NotificationModule(
@@ -90,6 +92,10 @@ class NotificationModule(
             }
         }
 
+        val hasReplyHint = n.category == Notification.CATEGORY_MESSAGE ||
+            (n.actions?.any { it?.remoteInputs?.isNotEmpty() == true } == true)
+        val rightIcon = if (hasReplyHint) IslandIconType.REPLY_BUBBLE else IslandIconType.EXPAND_CHEVRON
+
         val sensitive = config.hideContentOnLockscreen || n.visibility == Notification.VISIBILITY_SECRET
         val now = System.currentTimeMillis()
         stateManager.upsert(
@@ -108,6 +114,9 @@ class NotificationModule(
                 isSensitive = sensitive,
                 packageName = sbn.packageName,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.STANDARD,
+                iconType = IslandIconType.NOTIFICATION_DEFAULT,
+                rightIconType = rightIcon,
             ),
             nowMs = now,
         )

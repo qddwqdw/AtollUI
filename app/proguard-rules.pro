@@ -1,4 +1,5 @@
 -keep class io.github.atollui.xposed.** { *; }
 -keep class io.github.atollui.island.** { *; }
 -keep class io.github.atollui.config.** { *; }
+-keep class androidx.navigationevent.** { *; }
 -dontwarn de.robv.android.xposed.**

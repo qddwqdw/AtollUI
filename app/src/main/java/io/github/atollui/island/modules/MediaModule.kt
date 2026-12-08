@@ -9,10 +9,12 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import io.github.atollui.config.IslandConfig
+import io.github.atollui.island.model.CompactStyle
 import io.github.atollui.island.model.IslandAction
 import io.github.atollui.island.model.IslandItem
 import io.github.atollui.island.model.IslandStateManager
 import io.github.atollui.island.model.ModuleType
+import io.github.atollui.island.ui.IslandIconType
 import io.github.atollui.island.util.BitmapUtils
 
 class MediaModule(
@@ -210,13 +212,20 @@ class MediaModule(
                 expiresAtMs = if (isPlaying) 0L else now + 15000L,
                 contentIntent = launchPi,
                 actions = listOf(
-                    IslandAction(label = "上一首", actionTag = ACTION_PREV),
-                    IslandAction(label = if (isPlaying) "暂停" else "播放", actionTag = ACTION_PLAY_PAUSE),
-                    IslandAction(label = "下一首", actionTag = ACTION_NEXT),
+                    IslandAction(label = "上一首", actionTag = ACTION_PREV, iconType = IslandIconType.MEDIA_PREV),
+                    IslandAction(
+                        label = if (isPlaying) "暂停" else "播放",
+                        actionTag = ACTION_PLAY_PAUSE,
+                        iconType = if (isPlaying) IslandIconType.MEDIA_PAUSE else IslandIconType.MEDIA_PLAY,
+                    ),
+                    IslandAction(label = "下一首", actionTag = ACTION_NEXT, iconType = IslandIconType.MEDIA_NEXT),
                 ),
                 mediaController = controller,
                 packageName = controller.packageName,
                 updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.MEDIA,
+                iconType = IslandIconType.MUSIC_FALLBACK,
+                expandedIconType = IslandIconType.MUSIC_FALLBACK,
             ),
             nowMs = now,
         )
