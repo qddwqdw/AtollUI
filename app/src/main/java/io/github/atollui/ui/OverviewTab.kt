@@ -177,10 +177,10 @@ fun OverviewTab(
                             .width(animWidth)
                             .height(animHeight)
                             .clip(RoundedCornerShape(animRadius))
-                            .background(if (config.capsuleStyle == 1) Color(0xE80A0D14) else Color.Black)
+                            .background(Color(0xFF2F6FB5))
                             .border(
                                 width = 1.dp,
-                                color = Color(0x3DFFFFFF),
+                                color = Color(0xCCFFFFFF),
                                 shape = RoundedCornerShape(animRadius),
                             )
                             .padding(horizontal = 12.dp),

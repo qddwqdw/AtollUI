@@ -48,6 +48,8 @@ data class IslandConfig(
     val cutoutPreset: Int = 1, // 0=Left, 1=Center, 2=Right
     val offsetXdp: Int = 0,
     val offsetYdp: Int = 8,
+    // Width (dp) the capsule content keeps clear on the cutout side for left/right presets
+    val cutoutAvoidDp: Int = 34,
     val pillWidthDp: Int = 148,
     val pillHeightDp: Int = 34,
     val expandedRadiusDp: Int = 32,
@@ -69,6 +71,7 @@ data class IslandConfig(
             cutoutPreset = cutoutPreset.coerceIn(0, 2),
             offsetXdp = offsetXdp.coerceIn(-150, 150),
             offsetYdp = offsetYdp.coerceIn(0, 60),
+            cutoutAvoidDp = cutoutAvoidDp.coerceIn(0, 60),
             pillWidthDp = pillWidthDp.coerceIn(100, 240),
             pillHeightDp = pillHeightDp.coerceIn(26, 48),
             expandedRadiusDp = expandedRadiusDp.coerceIn(18, 46),
@@ -125,6 +128,7 @@ data class IslandConfig(
         obj.put("cutoutPreset", c.cutoutPreset)
         obj.put("offsetXdp", c.offsetXdp)
         obj.put("offsetYdp", c.offsetYdp)
+        obj.put("cutoutAvoidDp", c.cutoutAvoidDp)
         obj.put("pillWidthDp", c.pillWidthDp)
         obj.put("pillHeightDp", c.pillHeightDp)
         obj.put("expandedRadiusDp", c.expandedRadiusDp)
@@ -180,6 +184,7 @@ data class IslandConfig(
                     cutoutPreset = obj.optInt("cutoutPreset", def.cutoutPreset),
                     offsetXdp = obj.optInt("offsetXdp", def.offsetXdp),
                     offsetYdp = obj.optInt("offsetYdp", def.offsetYdp),
+                    cutoutAvoidDp = obj.optInt("cutoutAvoidDp", def.cutoutAvoidDp),
                     pillWidthDp = obj.optInt("pillWidthDp", def.pillWidthDp),
                     pillHeightDp = obj.optInt("pillHeightDp", def.pillHeightDp),
                     expandedRadiusDp = obj.optInt("expandedRadiusDp", def.expandedRadiusDp),

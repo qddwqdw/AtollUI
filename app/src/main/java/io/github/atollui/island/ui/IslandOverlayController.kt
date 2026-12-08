@@ -219,6 +219,7 @@ class IslandOverlayController(
             removeWindowImmediate()
             return
         }
+        applyCutoutAwarePadding()
         val item = currentPrimary
         if (item != null && screenOn && !landscapeHidden) {
             bindItemContent(item)
@@ -625,6 +626,24 @@ class IslandOverlayController(
         compactRightText = rightText
         compactRightIcon = rightIcon
         compactWave = wave
+        applyCutoutAwarePadding()
+    }
+
+    /**
+     * Left/right cutout presets need their own content geometry: with the punch-hole on the
+     * left edge, the icon column would otherwise be painted straight underneath the camera.
+     * Centre keeps the symmetric 7dp padding; side presets reserve `cutoutAvoidDp` on the
+     * camera side (dynamicSpot's seekGlowX does the same by shifting the whole window).
+     */
+    private fun applyCutoutAwarePadding() {
+        val row = compactRow ?: return
+        val base = dp(7)
+        val avoid = dp(config.cutoutAvoidDp)
+        when (config.cutoutPreset) {
+            0 -> row.setPadding(base + avoid, 0, base, 0)
+            2 -> row.setPadding(base, 0, base + avoid, 0)
+            else -> row.setPadding(base, 0, base, 0)
+        }
     }
 
     private fun buildExpandedLayout(parent: FrameLayout) {
@@ -1421,7 +1440,8 @@ class IslandOverlayController(
 
     private fun computeGeometry(item: IslandItem?, showSecondary: Boolean): GeometrySnapshot {
         val screenW = context.resources.displayMetrics.widthPixels
-        val pillW = dp(config.pillWidthDp).coerceAtMost(screenW - dp(16))
+        val cutoutExtra = if (config.cutoutPreset == 1) 0 else dp(config.cutoutAvoidDp)
+        val pillW = (dp(config.pillWidthDp) + cutoutExtra).coerceAtMost(screenW - dp(16))
         val pillH = dp(config.pillHeightDp)
         val rawPillX = when (config.cutoutPreset) {
             0 -> dp(12) + dp(config.offsetXdp)
@@ -1476,7 +1496,14 @@ class IslandOverlayController(
             dpF(config.expandedRadiusDp.toFloat())
         }
         val pillCenterX = pillX + pillW / 2
-        val expX = (pillCenterX - expW / 2).coerceIn(dp(10), (screenW - expW - dp(10)).coerceAtLeast(dp(10)))
+        val expMargin = dp(10) + dp(config.cutoutAvoidDp)
+        val expXMin = if (config.cutoutPreset == 0) expMargin else dp(10)
+        val expXMax = if (config.cutoutPreset == 2) {
+            (screenW - expW - expMargin).coerceAtLeast(expXMin)
+        } else {
+            (screenW - expW - dp(10)).coerceAtLeast(expXMin)
+        }
+        val expX = (pillCenterX - expW / 2).coerceIn(expXMin, expXMax)
         val expY = pillY
 
         val overshootPad = dp(28)

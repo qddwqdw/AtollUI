@@ -1,6 +1,8 @@
 package io.github.atollui.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,15 +11,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.atollui.config.IslandConfig
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -66,7 +73,6 @@ fun AppearanceTab(
 
                 GeometrySliderRow(
                     label = "水平 X 偏移",
-                    valueText = "${config.offsetXdp} dp",
                     initial = config.offsetXdp.toFloat(),
                     range = -150f..150f,
                     onCommit = { v ->
@@ -76,7 +82,6 @@ fun AppearanceTab(
                 )
                 GeometrySliderRow(
                     label = "垂直 Y 偏移（距顶部）",
-                    valueText = "${config.offsetYdp} dp",
                     initial = config.offsetYdp.toFloat(),
                     range = 0f..60f,
                     onCommit = { v ->
@@ -85,8 +90,16 @@ fun AppearanceTab(
                     },
                 )
                 GeometrySliderRow(
+                    label = "挖孔避让宽度",
+                    initial = config.cutoutAvoidDp.toFloat(),
+                    range = 0f..60f,
+                    onCommit = { v ->
+                        onUpdateConfig(config.copy(cutoutAvoidDp = v.roundToInt()))
+                        onGeometryPreview()
+                    },
+                )
+                GeometrySliderRow(
                     label = "收起胶囊宽度",
-                    valueText = "${config.pillWidthDp} dp",
                     initial = config.pillWidthDp.toFloat(),
                     range = 100f..240f,
                     onCommit = { v ->
@@ -96,7 +109,6 @@ fun AppearanceTab(
                 )
                 GeometrySliderRow(
                     label = "收起胶囊高度",
-                    valueText = "${config.pillHeightDp} dp",
                     initial = config.pillHeightDp.toFloat(),
                     range = 26f..48f,
                     onCommit = { v ->
@@ -106,7 +118,6 @@ fun AppearanceTab(
                 )
                 GeometrySliderRow(
                     label = "展开卡片圆角",
-                    valueText = "${config.expandedRadiusDp} dp",
                     initial = config.expandedRadiusDp.toFloat(),
                     range = 18f..46f,
                     onCommit = { v ->
@@ -164,15 +175,26 @@ fun AppearanceTab(
     }
 }
 
+/**
+ * Slider row with dynamicSpot-style stepper buttons: one tap moves exactly 1 dp so the
+ * user can nudge the island past the slider's touch precision.
+ */
 @Composable
 private fun GeometrySliderRow(
     label: String,
-    valueText: String,
     initial: Float,
     range: ClosedFloatingPointRange<Float>,
     onCommit: (Float) -> Unit,
 ) {
     var localValue by remember(initial) { mutableFloatStateOf(initial) }
+
+    fun apply(newValue: Float) {
+        val clamped = newValue.coerceIn(range.start, range.endInclusive)
+        if (clamped == localValue) return
+        localValue = clamped
+        onCommit(clamped)
+    }
+
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(text = label, style = MiuixTheme.textStyles.body1)
@@ -183,11 +205,39 @@ private fun GeometrySliderRow(
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
-        Slider(
-            value = localValue,
-            onValueChange = { localValue = it },
-            onValueChangeFinished = { onCommit(localValue) },
-            valueRange = range,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StepButton(symbol = "−", enabled = localValue > range.start) { apply(localValue - 1f) }
+            Slider(
+                value = localValue,
+                onValueChange = { localValue = it },
+                onValueChangeFinished = { onCommit(localValue.roundToInt().toFloat()) },
+                valueRange = range,
+                modifier = Modifier.weight(1f),
+            )
+            StepButton(symbol = "+", enabled = localValue < range.endInclusive) { apply(localValue + 1f) }
+        }
+    }
+}
+
+@Composable
+private fun StepButton(symbol: String, enabled: Boolean, onClick: () -> Unit) {
+    val color = if (enabled) {
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
+    } else {
+        MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
+    }
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = symbol,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium,
+            color = color,
+            textAlign = TextAlign.Center,
         )
     }
 }
