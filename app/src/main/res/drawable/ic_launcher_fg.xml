@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Dynamic Island obsidian pill -->
+    <path
+        android:fillColor="#000000"
+        android:strokeColor="#5DA3FF"
+        android:strokeWidth="2.4"
+        android:pathData="M34,42 L74,42 A12,12 0 0,1 86,54 A12,12 0 0,1 74,66 L34,66 A12,12 0 0,1 22,54 A12,12 0 0,1 34,42 Z" />
+    <!-- Left accent dot -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M35,49 A5,5 0 1,1 34.9,49 Z" />
+    <!-- Right mini waveform bars -->
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M61,49 h3 v10 h-3 z M67,46 h3 v16 h-3 z M73,50 h3 v8 h-3 z" />
+</vector>

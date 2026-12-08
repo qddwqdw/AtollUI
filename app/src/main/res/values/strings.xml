@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AtollUI</string>
+    <string name="xposed_description">AtollUI 环礁岛：低功耗无无障碍灵动岛：SystemUI 内核级注入 + Miuix/Apple 双重交互美学，设置 App 划掉后台依然稳跑</string>
+</resources>

@@ -1,0 +1,230 @@
+package io.github.atollui.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+import io.github.atollui.config.IslandConfig
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.Slider
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.extra.SuperArrow
+import top.yukonga.miuix.kmp.extra.SuperDropdown
+import top.yukonga.miuix.kmp.extra.SuperSwitch
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
+
+@Composable
+fun ModulesTab(
+    config: IslandConfig,
+    scrollBehavior: ScrollBehavior,
+    innerPadding: PaddingValues,
+    onUpdateConfig: (IslandConfig) -> Unit,
+    onOpenAppFilter: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentPadding = PaddingValues(
+            top = innerPadding.calculateTopPadding() + 8.dp,
+            bottom = innerPadding.calculateBottomPadding() + 20.dp,
+            start = 12.dp,
+            end = 12.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // 1. Notification Module
+        item {
+            SmallTitle(text = "消息通知模块")
+            Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                SuperSwitch(
+                    checked = config.moduleNotification,
+                    onCheckedChange = { onUpdateConfig(config.copy(moduleNotification = it)) },
+                    title = "通知灵动弹窗",
+                    summary = "从 SystemUI 内部直接接收消息，无需通知读取权与无障碍",
+                )
+                var timeoutSec by remember(config.notifTimeoutMs) {
+                    mutableFloatStateOf(config.notifTimeoutMs / 1000f)
+                }
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = "胶囊停留时长",
+                            style = MiuixTheme.textStyles.body1,
+                            color = if (config.moduleNotification) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface,
+                        )
+                        Text(
+                            text = "${timeoutSec.roundToInt()} 秒",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Slider(
+                        value = timeoutSec,
+                        onValueChange = { timeoutSec = it },
+                        onValueChangeFinished = {
+                            onUpdateConfig(config.copy(notifTimeoutMs = (timeoutSec.roundToInt() * 1000L)))
+                        },
+                        valueRange = 2f..10f,
+                        steps = 7,
+                        enabled = config.moduleNotification,
+                    )
+                }
+                SuperSwitch(
+                    checked = config.hideContentOnLockscreen,
+                    onCheckedChange = { onUpdateConfig(config.copy(hideContentOnLockscreen = it)) },
+                    title = "锁屏隐藏消息正文",
+                    summary = "锁定状态下仅显示应用名称，解锁后再查看内容",
+                    enabled = config.moduleNotification,
+                )
+                val filterModes = listOf("全部应用允许", "黑名单（屏蔽所选）", "白名单（仅允许所选）")
+                val modeIdx = when (config.filterMode) {
+                    "all" -> 0
+                    "whitelist" -> 2
+                    else -> 1
+                }
+                SuperDropdown(
+                    items = filterModes,
+                    selectedIndex = modeIdx,
+                    title = "应用过滤模式",
+                    summary = "控制哪些应用的消息可以弹出灵动岛",
+                    enabled = config.moduleNotification,
+                    onSelectedIndexChange = { idx ->
+                        val m = when (idx) {
+                            0 -> "all"
+                            2 -> "whitelist"
+                            else -> "blacklist"
+                        }
+                        onUpdateConfig(config.copy(filterMode = m))
+                    },
+                )
+                SuperArrow(
+                    title = "选择过滤应用列表",
+                    summary = "当前已勾选 ${config.filteredPackages.size} 个应用",
+                    enabled = config.moduleNotification && config.filterMode != "all",
+                    onClick = onOpenAppFilter,
+                )
+            }
+        }
+
+        // 2. Media Module
+        item {
+            SmallTitle(text = "音乐媒体模块")
+            Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                SuperSwitch(
+                    checked = config.moduleMedia,
+                    onCheckedChange = { onUpdateConfig(config.copy(moduleMedia = it)) },
+                    title = "媒体播放胶囊",
+                    summary = "展示专辑封面、动态频谱与展开切歌控播",
+                )
+                SuperSwitch(
+                    checked = config.mediaDynamicColor,
+                    onCheckedChange = { onUpdateConfig(config.copy(mediaDynamicColor = it)) },
+                    title = "专辑封面动态取色",
+                    summary = "根据播放封面主色自动点亮波形与高光描边",
+                    enabled = config.moduleMedia,
+                )
+                SuperSwitch(
+                    checked = config.mediaShowProgress,
+                    onCheckedChange = { onUpdateConfig(config.copy(mediaShowProgress = it)) },
+                    title = "展开时显示播放进度条",
+                    summary = "仅在展开且亮屏时刷新进度，收起后零定时唤醒",
+                    enabled = config.moduleMedia,
+                )
+            }
+        }
+
+        // 3. System State Module
+        item {
+            SmallTitle(text = "系统状态模块")
+            Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                SuperSwitch(
+                    checked = config.moduleSystemState,
+                    onCheckedChange = { onUpdateConfig(config.copy(moduleSystemState = it)) },
+                    title = "系统状态事件胶囊",
+                    summary = "纯事件驱动广播监听，关闭子项即彻底取消监听",
+                )
+                SuperSwitch(
+                    checked = config.sysCharging,
+                    onCheckedChange = { onUpdateConfig(config.copy(sysCharging = it)) },
+                    title = "充电接入与充满提醒",
+                    summary = "插入/拔出充电器或充满时弹出电量百分比胶囊",
+                    enabled = config.moduleSystemState,
+                )
+                SuperSwitch(
+                    checked = config.sysBluetooth,
+                    onCheckedChange = { onUpdateConfig(config.copy(sysBluetooth = it)) },
+                    title = "蓝牙耳机连接与电量",
+                    summary = "蓝牙音频连接时展示设备名与耳机电量",
+                    enabled = config.moduleSystemState,
+                )
+                SuperSwitch(
+                    checked = config.sysRinger,
+                    onCheckedChange = { onUpdateConfig(config.copy(sysRinger = it)) },
+                    title = "静音 / 振动 / 响铃切换提示",
+                    summary = "系统声音模式变化时短暂弹出状态胶囊",
+                    enabled = config.moduleSystemState,
+                )
+            }
+        }
+
+        // 4. Live Activity Module
+        item {
+            SmallTitle(text = "实时活动模块")
+            Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                SuperSwitch(
+                    checked = config.moduleLiveActivity,
+                    onCheckedChange = { onUpdateConfig(config.copy(moduleLiveActivity = it)) },
+                    title = "实时活动长驻胶囊",
+                    summary = "关闭不需要的子项可进一步节省电量与唤醒",
+                )
+                SuperSwitch(
+                    checked = config.liveCall,
+                    onCheckedChange = { onUpdateConfig(config.copy(liveCall = it)) },
+                    title = "通话状态与快捷操作",
+                    summary = "来电与通话过程中常驻计时并支持快速操作",
+                    enabled = config.moduleLiveActivity,
+                )
+                SuperSwitch(
+                    checked = config.liveTimer,
+                    onCheckedChange = { onUpdateConfig(config.copy(liveTimer = it)) },
+                    title = "计时器 / 倒计时",
+                    summary = "时钟倒计时与秒表实时读秒（息屏自动暂停刷新）",
+                    enabled = config.moduleLiveActivity,
+                )
+                SuperSwitch(
+                    checked = config.liveRecording,
+                    onCheckedChange = { onUpdateConfig(config.copy(liveRecording = it)) },
+                    title = "麦克风录音指示",
+                    summary = "应用调用录音时展示红色 REC 指示",
+                    enabled = config.moduleLiveActivity,
+                )
+                SuperSwitch(
+                    checked = config.liveDownload,
+                    onCheckedChange = { onUpdateConfig(config.copy(liveDownload = it)) },
+                    title = "下载实时进度",
+                    summary = "追踪系统与浏览器下载百分比进度",
+                    enabled = config.moduleLiveActivity,
+                )
+            }
+        }
+    }
+}

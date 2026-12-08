@@ -1,0 +1,4 @@
+-keep class io.github.atollui.xposed.** { *; }
+-keep class io.github.atollui.island.** { *; }
+-keep class io.github.atollui.config.** { *; }
+-dontwarn de.robv.android.xposed.**
