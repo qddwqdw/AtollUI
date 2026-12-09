@@ -180,13 +180,15 @@ class IslandOverlayController(
         }
     }
 
-    private val expiryRunnable = Runnable {
-        if (expanded && currentPrimary?.liveChargingPower == true) {
-            mainHandler.postDelayed(expiryRunnable, 1500L)
-            return@Runnable
+    private val expiryRunnable: Runnable = object : Runnable {
+        override fun run() {
+            if (expanded && currentPrimary?.liveChargingPower == true) {
+                mainHandler.postDelayed(this, 1500L)
+                return
+            }
+            val next = stateManager.purgeExpired(System.currentTimeMillis())
+            scheduleNextExpiry(next)
         }
-        val next = stateManager.purgeExpired(System.currentTimeMillis())
-        scheduleNextExpiry(next)
     }
 
     private val liveTickRunnable = object : Runnable {
