@@ -1,5 +1,6 @@
 package io.github.atollui.xposed
 
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -38,9 +39,16 @@ object IslandEngine {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var appContext: Context? = null
+    private var activityManager: ActivityManager? = null
     @Volatile
     private var currentConfig: IslandConfig = IslandConfig()
     private var alignModeActive = false
+    @Volatile
+    private var currentForegroundPkg: String? = null
+    @Volatile
+    private var taskStackHookReceived = false
+    private var hasActivePackageBoundItem = false
+    private var isScreenCurrentlyOn = true
 
     private lateinit var stateManager: IslandStateManager
     private lateinit var overlayController: IslandOverlayController
@@ -50,24 +58,54 @@ object IslandEngine {
     private lateinit var notificationModule: NotificationModule
     private lateinit var systemStateModule: SystemStateModule
 
+    // Lightweight fallback poll ONLY when screen is ON, an app-bound capsule (e.g. Media) is active,
+    // autoHideInForegroundApp is enabled, and the ROM didn't emit TaskStackChangeListeners callbacks.
+    private val foregroundFallbackPoll = object : Runnable {
+        override fun run() {
+            if (!initialized.get() || !isScreenCurrentlyOn || !hasActivePackageBoundItem || !currentConfig.autoHideInForegroundApp) {
+                return
+            }
+            refreshForegroundPackage()
+            if (!taskStackHookReceived) {
+                mainHandler.postDelayed(this, 1200L)
+            }
+        }
+    }
+
     fun init(context: Context) {
         if (!initialized.compareAndSet(false, true)) return
         val ctx = context.applicationContext ?: context
         appContext = ctx
+        activityManager = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
 
         try {
             currentConfig = loadInitialConfig(ctx)
             stateManager = IslandStateManager { primary, secondary, count ->
-                if (Looper.myLooper() == Looper.getMainLooper()) {
-                    overlayController.onActiveStateChanged(primary, secondary, count)
-                } else {
-                    mainHandler.post {
-                        overlayController.onActiveStateChanged(primary, secondary, count)
+                val dispatch = {
+                    hasActivePackageBoundItem = !primary?.packageName.isNullOrBlank()
+                    if (hasActivePackageBoundItem && currentConfig.autoHideInForegroundApp) {
+                        refreshForegroundPackage()
+                        scheduleFallbackPollIfNeeded()
+                    } else {
+                        mainHandler.removeCallbacks(foregroundFallbackPoll)
                     }
+                    overlayController.onActiveStateChanged(primary, secondary, count)
+                }
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    dispatch()
+                } else {
+                    mainHandler.post(dispatch)
                 }
             }
             displayController = DisplayBehaviorController { screenOn, landscapeHidden, locked ->
                 mainHandler.post {
+                    isScreenCurrentlyOn = screenOn
+                    if (screenOn) {
+                        refreshForegroundPackage()
+                        scheduleFallbackPollIfNeeded()
+                    } else {
+                        mainHandler.removeCallbacks(foregroundFallbackPoll)
+                    }
                     overlayController.updateDisplayState(screenOn, landscapeHidden, locked)
                 }
             }
@@ -78,7 +116,12 @@ object IslandEngine {
             )
             liveActivityModule = LiveActivityModule(stateManager)
             mediaModule = MediaModule(stateManager)
-            notificationModule = NotificationModule(stateManager, liveActivityModule, mediaModule)
+            notificationModule = NotificationModule(
+                stateManager = stateManager,
+                liveActivityModule = liveActivityModule,
+                mediaModule = mediaModule,
+                isForegroundPackage = { pkg -> isPackageCurrentlyForeground(pkg) },
+            )
             systemStateModule = SystemStateModule(stateManager)
 
             overlayController.updateConfig(currentConfig)
@@ -88,6 +131,7 @@ object IslandEngine {
             notificationModule.start(ctx, currentConfig)
             systemStateModule.start(ctx, currentConfig)
 
+            refreshForegroundPackage()
             registerIpcReceiver(ctx)
             XposedBridge.log("$TAG Initialized cleanly in SystemUI (pid=${Process.myPid()})")
         } catch (t: Throwable) {
@@ -114,6 +158,63 @@ object IslandEngine {
             } catch (t: Throwable) {
                 XposedBridge.log("$TAG onNotificationRemoved error: ${t.message}")
             }
+        }
+    }
+
+    fun onNotificationShadeChanged(expanded: Boolean) {
+        if (!initialized.get()) return
+        mainHandler.post {
+            try {
+                overlayController.updateShadeState(expanded)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun onTaskStackChanged() {
+        if (!initialized.get()) return
+        taskStackHookReceived = true
+        mainHandler.removeCallbacks(foregroundFallbackPoll)
+        mainHandler.post {
+            refreshForegroundPackage()
+        }
+    }
+
+    private fun scheduleFallbackPollIfNeeded() {
+        mainHandler.removeCallbacks(foregroundFallbackPoll)
+        if (!taskStackHookReceived && isScreenCurrentlyOn && hasActivePackageBoundItem && currentConfig.autoHideInForegroundApp) {
+            mainHandler.postDelayed(foregroundFallbackPoll, 1200L)
+        }
+    }
+
+    private fun isPackageCurrentlyForeground(pkg: String): Boolean {
+        if (pkg.isBlank()) return false
+        val fg = resolveForegroundPackage() ?: currentForegroundPkg
+        if (fg != null && fg != currentForegroundPkg) {
+            currentForegroundPkg = fg
+            overlayController.updateForegroundPackage(fg)
+        }
+        return !fg.isNullOrBlank() && fg == pkg
+    }
+
+    private fun refreshForegroundPackage() {
+        val fg = resolveForegroundPackage()
+        if (fg != currentForegroundPkg) {
+            currentForegroundPkg = fg
+            if (initialized.get()) {
+                overlayController.updateForegroundPackage(fg)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resolveForegroundPackage(): String? {
+        val am = activityManager ?: return currentForegroundPkg
+        return try {
+            val tasks = am.getRunningTasks(1)
+            tasks?.firstOrNull()?.topActivity?.packageName
+        } catch (_: Throwable) {
+            currentForegroundPkg
         }
     }
 
@@ -156,6 +257,7 @@ object IslandEngine {
         mediaModule.onConfigChanged(currentConfig)
         notificationModule.onConfigChanged(currentConfig)
         systemStateModule.onConfigChanged(currentConfig)
+        scheduleFallbackPollIfNeeded()
         if (!currentConfig.enabled && alignModeActive) {
             setAlignMode(false)
         }
@@ -175,7 +277,7 @@ object IslandEngine {
                     subtitle = "正在顶部实时调节位置、尺寸与摄像头避让",
                     badgeText = "对齐",
                     accentColor = 0xFF38BDF8.toInt(),
-                    expiresAtMs = 0L, // Persistent while on AppearanceTab
+                    expiresAtMs = 0L,
                     updatedAtMs = now,
                     compactLayoutStyle = CompactStyle.STANDARD,
                     iconType = IslandIconType.GEOMETRY_ALIGN,
@@ -354,10 +456,10 @@ object IslandEngine {
             )
             else -> IslandItem(
                 id = "preview:capsule",
-                moduleType = ModuleType.PREVIEW,
+                moduleType = ModuleType.NOTIFICATION,
                 priority = IslandItem.PRIORITY_PREVIEW,
                 title = "AtollUI 消息预览",
-                subtitle = "无无障碍低功耗运行于 SystemUI 内核",
+                subtitle = "展开后可右滑关闭，点击跳转",
                 badgeText = "新消息",
                 accentColor = 0xFF0B84C6.toInt(),
                 expiresAtMs = now + 4500L,

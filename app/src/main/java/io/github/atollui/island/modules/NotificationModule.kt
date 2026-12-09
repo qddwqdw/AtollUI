@@ -16,6 +16,7 @@ class NotificationModule(
     private val stateManager: IslandStateManager,
     private val liveActivityModule: LiveActivityModule,
     private val mediaModule: MediaModule,
+    private val isForegroundPackage: (String) -> Boolean = { false },
 ) : IslandFeatureModule {
 
     override val moduleName: String = "NotificationModule"
@@ -65,6 +66,11 @@ class NotificationModule(
         if (!config.moduleNotification) return
         if (!config.isPackageAllowed(sbn.packageName)) return
 
+        // Auto-hide: do not pop up notifications from the app currently in the foreground
+        if (config.autoHideInForegroundApp && isForegroundPackage(sbn.packageName)) {
+            return
+        }
+
         // Ignore silent background ongoing notifications unless it's high-priority call/msg
         if ((n.flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
             (n.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
@@ -97,6 +103,7 @@ class NotificationModule(
         val rightIcon = if (hasReplyHint) IslandIconType.REPLY_BUBBLE else IslandIconType.EXPAND_CHEVRON
 
         val sensitive = config.hideContentOnLockscreen || n.visibility == Notification.VISIBILITY_SECRET
+        val shouldAutoExpand = !sensitive && config.shouldAutoExpand(sbn.packageName)
         val now = System.currentTimeMillis()
         stateManager.upsert(
             IslandItem(
@@ -116,7 +123,9 @@ class NotificationModule(
                 updatedAtMs = now,
                 compactLayoutStyle = CompactStyle.STANDARD,
                 iconType = IslandIconType.NOTIFICATION_DEFAULT,
+                expandedIconType = IslandIconType.NOTIFICATION_DEFAULT,
                 rightIconType = rightIcon,
+                autoExpand = shouldAutoExpand,
             ),
             nowMs = now,
         )

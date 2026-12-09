@@ -37,6 +37,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import io.github.atollui.config.IslandConfig
 import io.github.atollui.config.IslandIPC
 import io.github.atollui.ui.AppFilterBottomSheet
+import io.github.atollui.ui.AppSelectionBottomSheet
 import io.github.atollui.ui.AppearanceTab
 import io.github.atollui.ui.ConfigRepository
 import io.github.atollui.ui.ModulesTab
@@ -80,6 +81,7 @@ private fun AtollUiApp(lifecycleOwner: LifecycleOwner) {
     var status by remember { mutableStateOf(SystemUiStatus()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     val showAppFilter = remember { mutableStateOf(false) }
+    val showAutoExpandPicker = remember { mutableStateOf(false) }
 
     val colorMode = when (config.themeMode) {
         1 -> ColorSchemeMode.Light
@@ -204,6 +206,7 @@ private fun AtollUiApp(lifecycleOwner: LifecycleOwner) {
                         innerPadding = innerPadding,
                         onUpdateConfig = updateConfig,
                         onOpenAppFilter = { showAppFilter.value = true },
+                        onOpenAutoExpandApps = { showAutoExpandPicker.value = true },
                     )
                     2 -> AppearanceTab(
                         config = config,
@@ -250,6 +253,16 @@ private fun AtollUiApp(lifecycleOwner: LifecycleOwner) {
                     config = config,
                     repository = repository,
                     onUpdateConfig = updateConfig,
+                )
+
+                AppSelectionBottomSheet(
+                    show = showAutoExpandPicker,
+                    title = "消息自动展开应用",
+                    selectedPackages = config.autoExpandPackages,
+                    repository = repository,
+                    onSelectionChanged = { next ->
+                        updateConfig(config.copy(autoExpandPackages = next))
+                    },
                 )
             }
         }

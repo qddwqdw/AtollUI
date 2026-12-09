@@ -1,5 +1,6 @@
 package io.github.atollui.island.modules
 
+import android.app.NotificationManager
 import android.bluetooth.BluetoothA2dp
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
@@ -28,6 +29,7 @@ class SystemStateModule(
     private var receiverRegistered = false
     private var lastPlugged = -1
     private var lastRingerMode = -1
+    private var lastInterruptionFilter = -1
     private var lastFullShown = false
 
     private val receiver = object : BroadcastReceiver() {
@@ -42,6 +44,7 @@ class SystemStateModule(
                 BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
                 BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED -> if (config.sysBluetooth) handleBluetooth(intent)
                 AudioManager.RINGER_MODE_CHANGED_ACTION -> if (config.sysRinger) handleRingerMode(intent)
+                NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> if (config.sysRinger) handleDndChanged(context)
             }
         }
     }
@@ -88,8 +91,11 @@ class SystemStateModule(
         }
         if (config.sysRinger) {
             filter.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+            filter.addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
             val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             lastRingerMode = am?.ringerMode ?: -1
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            lastInterruptionFilter = nm?.currentInterruptionFilter ?: -1
         }
         try {
             ctx.registerReceiver(receiver, filter)
@@ -257,6 +263,38 @@ class SystemStateModule(
                 iconType = iconType,
                 expandedIconType = iconType,
                 shakeOnShow = shake,
+            ),
+            nowMs = now,
+        )
+    }
+
+    private fun handleDndChanged(context: Context?) {
+        val nm = (context ?: appContext)?.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val filter = nm.currentInterruptionFilter
+        if (filter == lastInterruptionFilter) return
+        lastInterruptionFilter = filter
+
+        val dndOn = filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+            filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        val title = if (dndOn) "勿扰已开启" else "勿扰已关闭"
+        val color = if (dndOn) 0xFFA78BFA.toInt() else 0xFFFFFFFF.toInt()
+        val iconType = if (dndOn) IslandIconType.RINGER_SILENT else IslandIconType.RINGER_SOUND
+        val now = System.currentTimeMillis()
+        stateManager.upsert(
+            IslandItem(
+                id = "sys:dnd",
+                moduleType = ModuleType.SYSTEM_STATE,
+                priority = IslandItem.PRIORITY_SYSTEM_ALERT,
+                title = title,
+                subtitle = if (dndOn) "通知与来电已静音" else "恢复正常通知提醒",
+                badgeText = if (dndOn) "勿扰" else "关闭",
+                accentColor = color,
+                expiresAtMs = now + 2600L,
+                updatedAtMs = now,
+                compactLayoutStyle = CompactStyle.RINGER,
+                iconType = iconType,
+                expandedIconType = iconType,
+                shakeOnShow = dndOn,
             ),
             nowMs = now,
         )

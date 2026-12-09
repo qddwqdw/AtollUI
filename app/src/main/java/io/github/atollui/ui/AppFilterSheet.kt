@@ -33,11 +33,12 @@ import top.yukonga.miuix.kmp.extra.SuperCheckbox
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-fun AppFilterBottomSheet(
+fun AppSelectionBottomSheet(
     show: MutableState<Boolean>,
-    config: IslandConfig,
+    title: String,
+    selectedPackages: Set<String>,
     repository: ConfigRepository,
-    onUpdateConfig: (IslandConfig) -> Unit,
+    onSelectionChanged: (Set<String>) -> Unit,
 ) {
     var apps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -63,7 +64,7 @@ fun AppFilterBottomSheet(
 
     SuperBottomSheet(
         show = show.value,
-        title = if (config.filterMode == "whitelist") "白名单应用" else "黑名单应用",
+        title = title,
         onDismissRequest = { show.value = false },
     ) {
         Column(
@@ -84,14 +85,14 @@ fun AppFilterBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = if (loading) "正在读取已安装应用..." else "共 ${filtered.size} 个应用（已选 ${config.filteredPackages.size}）",
+                    text = if (loading) "正在读取已安装应用..." else "共 ${filtered.size} 个应用（已选 ${selectedPackages.size}）",
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
-                if (config.filteredPackages.isNotEmpty()) {
+                if (selectedPackages.isNotEmpty()) {
                     Button(
-                        onClick = { onUpdateConfig(config.copy(filteredPackages = emptySet())) },
+                        onClick = { onSelectionChanged(emptySet()) },
                         colors = ButtonDefaults.buttonColors(),
                         minHeight = 30.dp,
                     ) {
@@ -105,19 +106,37 @@ fun AppFilterBottomSheet(
                     .weight(1f),
             ) {
                 items(filtered, key = { it.packageName }) { app ->
-                    val checked = app.packageName in config.filteredPackages
+                    val checked = app.packageName in selectedPackages
                     SuperCheckbox(
                         title = app.label,
                         summary = app.packageName,
                         checked = checked,
                         onCheckedChange = { isChecked ->
-                            val next = config.filteredPackages.toMutableSet()
+                            val next = selectedPackages.toMutableSet()
                             if (isChecked) next.add(app.packageName) else next.remove(app.packageName)
-                            onUpdateConfig(config.copy(filteredPackages = next))
+                            onSelectionChanged(next)
                         },
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+fun AppFilterBottomSheet(
+    show: MutableState<Boolean>,
+    config: IslandConfig,
+    repository: ConfigRepository,
+    onUpdateConfig: (IslandConfig) -> Unit,
+) {
+    AppSelectionBottomSheet(
+        show = show,
+        title = if (config.filterMode == "whitelist") "白名单应用" else "黑名单应用",
+        selectedPackages = config.filteredPackages,
+        repository = repository,
+        onSelectionChanged = { next ->
+            onUpdateConfig(config.copy(filteredPackages = next))
+        },
+    )
 }

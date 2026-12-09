@@ -28,6 +28,7 @@ class IslandConfigTest {
             hideContentOnLockscreen = true,
             filterMode = "whitelist",
             filteredPackages = setOf("com.tencent.mm", "com.eg.android.AlipayGphone"),
+            autoExpandPackages = setOf("com.tencent.mm", "com.tencent.mobileqq"),
             mediaDynamicColor = false,
             mediaShowProgress = false,
             cutoutPreset = 0,
@@ -40,6 +41,8 @@ class IslandConfigTest {
             springPreset = 2,
             hapticFeedback = false,
             hideInLandscape = false,
+            autoHideInForegroundApp = false,
+            hideOnNotificationShade = false,
             themeMode = 2,
         )
         val parsed = IslandConfig.fromJson(orig.toJson())
@@ -91,5 +94,13 @@ class IslandConfigTest {
         val all = IslandConfig(filterMode = "all", filteredPackages = setOf("com.spam.app"))
         assertTrue(all.isPackageAllowed("com.spam.app"))
         assertFalse(all.isPackageAllowed(IslandIPC.PACKAGE_NAME))
+    }
+
+    @Test
+    fun autoExpandMatchesSelectedPackagesOnly() {
+        val cfg = IslandConfig(autoExpandPackages = setOf("com.tencent.mm"))
+        assertTrue(cfg.shouldAutoExpand("com.tencent.mm"))
+        assertFalse(cfg.shouldAutoExpand("com.tencent.mobileqq"))
+        assertFalse(cfg.shouldAutoExpand(""))
     }
 }

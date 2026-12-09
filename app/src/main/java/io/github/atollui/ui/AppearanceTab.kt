@@ -187,11 +187,35 @@ fun AppearanceTab(
                     checked = config.hapticFeedback,
                     onCheckedChange = { onUpdateConfig(config.copy(hapticFeedback = it)) },
                     title = "按压与手势微触觉反馈",
-                    summary = "点击、滑动切卡或操作按钮时触发轻量线性马达反馈",
+                    summary = "点击、滑动切歌或右滑关闭时触发轻量线性马达反馈",
                     startAction = {
                         FeatureIconBadge(
                             iconType = IslandIconType.RINGER_VIBRATE,
                             containerColor = Color(0xFFDC2626),
+                        )
+                    },
+                )
+                SuperSwitch(
+                    checked = config.autoHideInForegroundApp,
+                    onCheckedChange = { onUpdateConfig(config.copy(autoHideInForegroundApp = it)) },
+                    title = "对应应用在前台时自动隐藏",
+                    summary = "在音乐应用内隐藏播放胶囊，在聊天应用内收到其消息不弹窗",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.MUSIC_FALLBACK,
+                            containerColor = Color(0xFF2563EB),
+                        )
+                    },
+                )
+                SuperSwitch(
+                    checked = config.hideOnNotificationShade,
+                    onCheckedChange = { onUpdateConfig(config.copy(hideOnNotificationShade = it)) },
+                    title = "下拉通知栏时自动隐藏已有胶囊",
+                    summary = "下拉通知栏时隐藏已有胶囊，期间新触发（如静音/勿扰）照常显示，收起后恢复",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.NOTIFICATION_DEFAULT,
+                            containerColor = Color(0xFF0EA5E9),
                         )
                     },
                 )

@@ -27,6 +27,7 @@ fun ModulesTab(
     innerPadding: PaddingValues,
     onUpdateConfig: (IslandConfig) -> Unit,
     onOpenAppFilter: () -> Unit,
+    onOpenAutoExpandApps: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier
@@ -125,6 +126,18 @@ fun ModulesTab(
                     },
                     onClick = onOpenAppFilter,
                 )
+                SuperArrow(
+                    title = "消息自动展开应用列表",
+                    summary = "当前已勾选 ${config.autoExpandPackages.size} 个应用（来消息时自动从胶囊展开）",
+                    enabled = config.moduleNotification,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.REPLY_BUBBLE,
+                            containerColor = Color(0xFF0EA5E9),
+                        )
+                    },
+                    onClick = onOpenAutoExpandApps,
+                )
             }
         }
 
@@ -136,7 +149,7 @@ fun ModulesTab(
                     checked = config.moduleMedia,
                     onCheckedChange = { onUpdateConfig(config.copy(moduleMedia = it)) },
                     title = "媒体播放胶囊",
-                    summary = "展示专辑封面、动态频谱与展开切歌控播",
+                    summary = "展示专辑封面、动态频谱，胶囊左右滑切歌、点击展开控播",
                     startAction = {
                         FeatureIconBadge(
                             iconType = IslandIconType.MUSIC_FALLBACK,
@@ -218,8 +231,8 @@ fun ModulesTab(
                 SuperSwitch(
                     checked = config.sysRinger,
                     onCheckedChange = { onUpdateConfig(config.copy(sysRinger = it)) },
-                    title = "静音 / 振动 / 响铃切换提示",
-                    summary = "系统声音模式变化时短暂弹出状态胶囊",
+                    title = "静音 / 振动 / 勿扰切换提示",
+                    summary = "系统声音模式或勿扰开关变化时短暂弹出状态胶囊",
                     enabled = config.moduleSystemState,
                     startAction = {
                         FeatureIconBadge(

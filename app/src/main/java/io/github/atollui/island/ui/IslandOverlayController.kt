@@ -58,6 +58,9 @@ class IslandOverlayController(
     private var landscapeHidden = false
     private var lockscreenSuppressed = false
     private var alignPreviewMode = false
+    private var currentForegroundPkg: String? = null
+    private var shadeExpanded = false
+    private var shadeExpandedAtMs = 0L
 
     private var currentPrimary: IslandItem? = null
     private var currentSecondary: IslandItem? = null
@@ -163,6 +166,13 @@ class IslandOverlayController(
 
     private var winParams: WindowManager.LayoutParams? = null
 
+    private val autoExpandRunnable = Runnable {
+        val item = currentPrimary
+        if (item != null && item.autoExpand && !expanded && !alignPreviewMode && !isSuppressed(item) && screenOn && !landscapeHidden) {
+            setExpanded(true)
+        }
+    }
+
     private val expiryRunnable = Runnable {
         val next = stateManager.purgeExpired(System.currentTimeMillis())
         scheduleNextExpiry(next)
@@ -171,7 +181,7 @@ class IslandOverlayController(
     private val liveTickRunnable = object : Runnable {
         override fun run() {
             val item = currentPrimary
-            if (screenOn && !landscapeHidden && windowAttached && item != null) {
+            if (screenOn && !landscapeHidden && windowAttached && item != null && !isSuppressed(item)) {
                 updateDynamicTextAndProgress(item)
                 if (item.chronometerBaseElapsedMs > 0L || (expanded && item.moduleType == ModuleType.MEDIA && item.isPlaying)) {
                     mainHandler.postDelayed(this, 1000L)
@@ -235,9 +245,61 @@ class IslandOverlayController(
         }
     }
 
+    fun updateForegroundPackage(pkg: String?) {
+        if (currentForegroundPkg == pkg) return
+        currentForegroundPkg = pkg
+        reevaluateSuppression()
+    }
+
+    fun updateShadeState(isExpanded: Boolean) {
+        if (shadeExpanded == isExpanded) return
+        shadeExpanded = isExpanded
+        if (isExpanded) {
+            shadeExpandedAtMs = System.currentTimeMillis()
+        }
+        reevaluateSuppression()
+    }
+
+    private fun isSuppressed(item: IslandItem?): Boolean {
+        if (item == null) return true
+        if (alignPreviewMode || item.moduleType == ModuleType.PREVIEW) return false
+        if (config.autoHideInForegroundApp && !item.packageName.isNullOrBlank() && item.packageName == currentForegroundPkg) {
+            return true
+        }
+        if (config.hideOnNotificationShade && shadeExpanded && item.updatedAtMs < shadeExpandedAtMs) {
+            return true
+        }
+        return false
+    }
+
+    private fun reevaluateSuppression() {
+        val item = currentPrimary
+        if (item == null || !config.enabled || !screenOn || landscapeHidden || lockscreenSuppressed) return
+        if (isSuppressed(item)) {
+            mainHandler.removeCallbacks(autoExpandRunnable)
+            mainHandler.removeCallbacks(liveTickRunnable)
+            if (expanded) {
+                expanded = false
+                lastExpanded = false
+            }
+            if (windowAttached && !hiding) {
+                animateHide()
+            }
+        } else {
+            val wasHidden = !windowAttached || hiding
+            if (wasHidden) {
+                hiding = false
+                bindItemContent(item)
+                recomputeTargets(immediate = false, isConfigRefresh = false, forceEntranceTransition = true)
+                scheduleLiveTickIfNeeded(item)
+            }
+        }
+    }
+
     fun updateConfig(newConfig: IslandConfig) {
         this.config = newConfig
         if (!newConfig.enabled) {
+            mainHandler.removeCallbacks(autoExpandRunnable)
             expanded = false
             lastExpanded = false
             hiding = false
@@ -246,11 +308,13 @@ class IslandOverlayController(
         }
         applyCutoutAwarePadding()
         val item = currentPrimary
-        if (item != null && screenOn && !landscapeHidden) {
-            bindCompactRow(item, resolveDisplayTitle(item), trackChanged = false)
-            // During alignment adjustments, snap geometry in-place without recreating or
-            // shrinking the WindowManager envelope so the island never jumps or flickers.
-            recomputeTargets(immediate = alignPreviewMode, isConfigRefresh = true)
+        if (item != null && screenOn && !landscapeHidden && !lockscreenSuppressed) {
+            if (isSuppressed(item)) {
+                if (windowAttached && !hiding) animateHide()
+            } else {
+                bindCompactRow(item, resolveDisplayTitle(item))
+                recomputeTargets(immediate = alignPreviewMode, isConfigRefresh = true)
+            }
         }
     }
 
@@ -263,6 +327,7 @@ class IslandOverlayController(
         val nowVisible = isScreenOn && !isLandscapeHidden && !suppress
 
         if (!nowVisible) {
+            mainHandler.removeCallbacks(autoExpandRunnable)
             mainHandler.removeCallbacks(liveTickRunnable)
             stopChoreographer()
             cancelMicroAnimators()
@@ -275,7 +340,7 @@ class IslandOverlayController(
             }
             compactWave?.setState(0xFF60A5FA.toInt(), isPlaying = false, isScreenOn = false)
             expandedMediaWave?.setState(0xFF60A5FA.toInt(), isPlaying = false, isScreenOn = false)
-        } else if (!prevVisible && currentPrimary != null && config.enabled) {
+        } else if (!prevVisible && currentPrimary != null && config.enabled && !isSuppressed(currentPrimary)) {
             bindItemContent(currentPrimary!!)
             recomputeTargets(immediate = true, isConfigRefresh = false)
             scheduleLiveTickIfNeeded(currentPrimary!!)
@@ -286,11 +351,14 @@ class IslandOverlayController(
 
     fun onActiveStateChanged(primary: IslandItem?, secondary: IslandItem?, count: Int) {
         val prevId = currentPrimary?.id
+        val prevUpdated = currentPrimary?.updatedAtMs ?: -1L
         currentPrimary = primary
         currentSecondary = secondary
         currentCount = count
 
-        if (primary == null || !config.enabled) {
+        mainHandler.removeCallbacks(autoExpandRunnable)
+
+        if (primary == null || !config.enabled || isSuppressed(primary)) {
             expanded = false
             lastExpanded = false
             mainHandler.removeCallbacks(liveTickRunnable)
@@ -299,7 +367,7 @@ class IslandOverlayController(
             } else {
                 hiding = false
             }
-            scheduleNextExpiry(0L)
+            scheduleNextExpiry(if (primary == null) 0L else stateManager.earliestExpiry())
             return
         }
 
@@ -309,16 +377,21 @@ class IslandOverlayController(
         trackSwipeX.snapTo(0f)
         trackSwipeAlpha.snapTo(1f)
 
+        val isNewEvent = prevId != primary.id || prevUpdated != primary.updatedAtMs
         if (prevId != null && prevId != primary.id && expanded) {
             if (primary.moduleType == ModuleType.SYSTEM_STATE || primary.moduleType == ModuleType.PREVIEW) {
                 expanded = false
             }
         }
 
-        if (screenOn && !landscapeHidden) {
+        if (screenOn && !landscapeHidden && !lockscreenSuppressed) {
             bindItemContent(primary)
             recomputeTargets(immediate = false, isConfigRefresh = false, forceEntranceTransition = wasHiding)
             scheduleLiveTickIfNeeded(primary)
+
+            if (isNewEvent && primary.autoExpand && !expanded && !alignPreviewMode) {
+                mainHandler.postDelayed(autoExpandRunnable, 240L)
+            }
         }
         scheduleNextExpiry(stateManager.earliestExpiry())
     }
@@ -349,7 +422,7 @@ class IslandOverlayController(
 
     private fun scheduleLiveTickIfNeeded(item: IslandItem) {
         mainHandler.removeCallbacks(liveTickRunnable)
-        if (screenOn && !landscapeHidden &&
+        if (screenOn && !landscapeHidden && !isSuppressed(item) &&
             (item.chronometerBaseElapsedMs > 0L || (expanded && item.moduleType == ModuleType.MEDIA && item.isPlaying))
         ) {
             mainHandler.postDelayed(liveTickRunnable, 1000L)
@@ -432,6 +505,7 @@ class IslandOverlayController(
                         val dy = ev.rawY - downY
                         if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
                             dragging = true
+                            ensureAnimationWindowEnvelope()
                             return true
                         }
                     }
@@ -464,21 +538,29 @@ class IslandOverlayController(
                         val dy = ev.rawY - downY
                         if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                             dragging = true
+                            ensureAnimationWindowEnvelope()
                         }
                         if (dragging) {
                             if (expanded) {
+                                // Expanded: allow free right swipe to close/dismiss, rubberband left, drag up to collapse
+                                val nextX = if (dx > 0f) {
+                                    dx
+                                } else {
+                                    SpringFloat.rubberband(dx, dpF(36f), 0.35f)
+                                }
                                 val nextY = if (dy > 0f) {
                                     dy * 0.04f
                                 } else {
                                     dy.coerceAtLeast(-dpF(88f))
                                 }
+                                springDragX.snapTo(nextX)
                                 springDragY.snapTo(nextY)
-                                springDragX.snapTo(SpringFloat.rubberband(dx, dpF(48f)))
                             } else {
                                 val p = currentPrimary
-                                val swipeable = p != null && p.expiresAtMs > 0L && currentCount <= 1
+                                val isMedia = p?.moduleType == ModuleType.MEDIA
+                                val swipeable = !isMedia && p != null && p.expiresAtMs > 0L && currentCount <= 1
                                 springDragX.snapTo(
-                                    if (swipeable) dx else SpringFloat.rubberband(dx, dpF(52f), 0.35f),
+                                    if (swipeable) dx else SpringFloat.rubberband(dx, dpF(44f), 0.38f),
                                 )
                                 springDragY.snapTo(
                                     if (dy > 0f) SpringFloat.rubberband(dy, dpF(36f), 0.45f) else 0f,
@@ -500,7 +582,20 @@ class IslandOverlayController(
 
                         if (dragging) {
                             if (expanded) {
-                                if (dy < -dpF(30f) || vy < -650f) {
+                                val p = currentPrimary
+                                if (dx > dpF(60f) || vx > 650f) {
+                                    // Right swipe when expanded: dismiss transient item or collapse persistent item
+                                    triggerHaptic(this)
+                                    if (p != null && (p.expiresAtMs > 0L || p.moduleType == ModuleType.NOTIFICATION || (p.moduleType == ModuleType.PREVIEW && !alignPreviewMode))) {
+                                        startSwipeDismiss(p, dx, vx)
+                                    } else {
+                                        springDragX.velocity = vx
+                                        springDragY.velocity = vy
+                                        springDragX.setTarget(0f, isReducedMotion())
+                                        springDragY.setTarget(0f, isReducedMotion())
+                                        setExpanded(false)
+                                    }
+                                } else if (dy < -dpF(30f) || vy < -650f) {
                                     triggerHaptic(this)
                                     springDragY.velocity = vy
                                     springDragY.setTarget(0f, isReducedMotion())
@@ -518,9 +613,22 @@ class IslandOverlayController(
                                 }
                             } else {
                                 val p = currentPrimary
-                                val swipeDismissible = p != null && p.expiresAtMs > 0L && currentCount <= 1
-                                if (abs(dx) > dpF(40f) || abs(vx) > 550f) {
+                                val isMedia = p?.moduleType == ModuleType.MEDIA
+                                if (isMedia && (abs(dx) > dpF(34f) || abs(vx) > 500f)) {
+                                    // Compact music capsule: swipe right -> previous track, swipe left -> next track
                                     triggerHaptic(this)
+                                    springDragX.velocity = vx * 0.4f
+                                    springDragY.velocity = vy
+                                    springDragX.setTarget(0f, isReducedMotion())
+                                    springDragY.setTarget(0f, isReducedMotion())
+                                    if (dx > 0f) {
+                                        dispatchMediaSkip(p!!, next = false)
+                                    } else {
+                                        dispatchMediaSkip(p!!, next = true)
+                                    }
+                                } else if (abs(dx) > dpF(40f) || abs(vx) > 550f) {
+                                    triggerHaptic(this)
+                                    val swipeDismissible = p != null && p.expiresAtMs > 0L && currentCount <= 1
                                     if (swipeDismissible) {
                                         startSwipeDismiss(p, dx, vx)
                                     } else {
@@ -616,11 +724,19 @@ class IslandOverlayController(
         applyCutoutAwarePadding()
     }
 
+    private fun dispatchMediaSkip(item: IslandItem, next: Boolean) {
+        val mc = item.mediaController ?: return
+        try {
+            if (next) mc.transportControls.skipToNext() else mc.transportControls.skipToPrevious()
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun buildCompactLayout(parent: FrameLayout) {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), 0, dp(7), 0)
+            setPadding(dp(8), 0, dp(8), 0)
         }
         // Invisible spacer reserving exact space for sharedMainIcon in compact mode
         val iconSlot = View(context).apply {
@@ -690,12 +806,7 @@ class IslandOverlayController(
     }
 
     /**
-     * Applies camera-cutout avoidance padding for Left (0), Center (1), and Right (2) presets:
-     * - Left punch-hole: reserves `cutoutAvoidDp` on the left of the pill so icons/text sit to its right.
-     * - Center punch-hole: reserves `cutoutAvoidDp` in the center spacer so left icon and right info
-     *   sit cleanly on opposite sides of the center camera.
-     * - Right punch-hole: reserves `cutoutAvoidDp` on the right of the pill so right badges sit to its left.
-     * - Expanded cards reserve top clearance so expanded titles/icons are never occluded by the camera.
+     * Applies camera-cutout avoidance padding for Left (0), Center (1), and Right (2) presets.
      */
     private fun applyCutoutAwarePadding() {
         val base = dp(8)
@@ -721,7 +832,6 @@ class IslandOverlayController(
     }
 
     private fun expandedTopPaddingPx(): Int {
-        // Reserve clearance below the top punch-hole camera row when cutoutAvoidDp > 0
         return if (config.cutoutAvoidDp > 0) dp(24) else dp(14)
     }
 
@@ -1029,7 +1139,7 @@ class IslandOverlayController(
         }
 
         // 3. Compact Row
-        bindCompactRow(item, dispTitle, trackChanged)
+        bindCompactRow(item, dispTitle)
 
         // 4. Expanded Card (Standard / Media / Call)
         when {
@@ -1075,7 +1185,7 @@ class IslandOverlayController(
         )
     }
 
-    private fun bindCompactRow(item: IslandItem, dispTitle: String, @Suppress("UNUSED_PARAMETER") trackChanged: Boolean) {
+    private fun bindCompactRow(item: IslandItem, dispTitle: String) {
         val iconSlot = compactIconSlot ?: return
         val leftText = compactLeftText ?: return
         val rightText = compactRightText ?: return
@@ -1087,7 +1197,6 @@ class IslandOverlayController(
         val badgeH = (pillH - dp(12)).coerceIn(dp(16), dp(24))
         val badgeW = (badgeH * 1.42f).roundToInt()
 
-        // Size compact placeholder slot to match sharedMainIcon compact size
         val slotW = if (sharedIconIsWideBadge) badgeW else iconCircleSize
         val slotH = if (sharedIconIsWideBadge) badgeH else iconCircleSize
         val slotLp = iconSlot.layoutParams as LinearLayout.LayoutParams
@@ -1108,8 +1217,6 @@ class IslandOverlayController(
             }
         }
 
-        // For center punch-hole, keep left text hidden so text never collides with the center camera.
-        // For left/right punch-holes, content sits to one side of the camera so compact title fits cleanly.
         val allowLeftText = config.cutoutPreset != 1
 
         when (item.compactLayoutStyle) {
@@ -1172,12 +1279,13 @@ class IslandOverlayController(
                 }
             }
             CompactStyle.STANDARD -> {
-                if (allowLeftText) {
+                // Notifications in compact mode show ONLY the app icon + right message/reply icon (no title text)
+                if (item.moduleType == ModuleType.NOTIFICATION || !allowLeftText) {
+                    leftText.visibility = View.GONE
+                } else {
                     leftText.visibility = View.VISIBLE
                     leftText.text = dispTitle
                     leftText.setTextColor(Color.WHITE)
-                } else {
-                    leftText.visibility = View.GONE
                 }
                 wave.setState(item.accentColor, isPlaying = false, isScreenOn = false)
                 wave.visibility = View.GONE
@@ -1396,9 +1504,7 @@ class IslandOverlayController(
         if (item.contentIntent != null && item.moduleType != ModuleType.MEDIA && entries.size < 3) {
             entries.add("打开" to { launchPrimaryIntent() })
         }
-        if ((item.expiresAtMs > 0L || (item.moduleType == ModuleType.PREVIEW && !alignPreviewMode)) && entries.size < 3) {
-            entries.add("收起" to { stateManager.remove(item.id) })
-        }
+        // Close/dismiss button intentionally removed: expanded cards support right-swipe to close
 
         if (entries.isEmpty()) {
             row.visibility = View.GONE
@@ -1480,6 +1586,7 @@ class IslandOverlayController(
 
     private fun setExpanded(expand: Boolean) {
         if (expanded == expand) return
+        mainHandler.removeCallbacks(autoExpandRunnable)
         expanded = expand
         val item = currentPrimary
         if (item != null) {
@@ -1515,7 +1622,6 @@ class IslandOverlayController(
         val pillW = (dp(config.pillWidthDp) + dp(config.sizeAddXdp)).coerceIn(dp(100), screenW - dp(8))
         val pillH = (dp(config.pillHeightDp) + dp(config.sizeAddYdp)).coerceAtLeast(dp(28))
 
-        // Anchor pillX based on physical camera cutout preset (0=Left, 1=Center, 2=Right) + fine offsetXdp
         val baseX = when (config.cutoutPreset) {
             0 -> dp(12)
             2 -> screenW - pillW - dp(12)
@@ -1524,7 +1630,6 @@ class IslandOverlayController(
         val pillX = (baseX + dp(config.offsetXdp)).coerceIn(0, (screenW - pillW).coerceAtLeast(0))
         val pillY = dp(config.offsetYdp).coerceAtLeast(0)
 
-        // Idle cutout dot originates directly from the camera cutout location
         val dotW = (pillH * 0.65f).coerceAtLeast(dpF(18f))
         val dotH = (pillH * 0.72f).coerceAtLeast(dpF(18f))
         val dotX = when (config.cutoutPreset) {
@@ -1546,7 +1651,6 @@ class IslandOverlayController(
         }
         val secTuckedX = if (secX < pillX) pillX.toFloat() else (pillX + pillW - secSize).toFloat()
 
-        // Expanded card widens smoothly to full card width while respecting screen margins
         val expW = (screenW - dp(24)).coerceIn(pillW, dp(360))
         val expTopExtra = if (config.cutoutAvoidDp > 0) dp(10) else 0
         val expH = when {
@@ -1555,7 +1659,7 @@ class IslandOverlayController(
             item.compactLayoutStyle == CompactStyle.CALL -> dp(82) + expTopExtra
             else -> {
                 val hasProgress = item.progress in 0..item.progressMax
-                val hasActions = item.actions.isNotEmpty() || item.expiresAtMs > 0L || item.contentIntent != null
+                val hasActions = item.actions.isNotEmpty() || item.contentIntent != null
                 dp(
                     96 +
                         (if (hasProgress) 18 else 0) +
@@ -1581,8 +1685,6 @@ class IslandOverlayController(
         val envY: Int
         val envH: Int
         if (alignPreviewMode) {
-            // Keep a full-width top window during alignment so dragging sliders never triggers
-            // WindowManager.updateViewLayout() or causes the island to jump/flicker.
             envX = 0
             envW = screenW
             envY = 0
@@ -1674,7 +1776,9 @@ class IslandOverlayController(
             springDragX.snapTo(0f)
             springDragY.snapTo(0f)
 
-            val useAnimEnvelope = !snap || expanded || alignPreviewMode
+            // Attach compact entrance directly at settledCompact bounds so WindowManager.updateViewLayout()
+            // is NEVER called when the entrance settles — completely eliminating the 1-frame appear jump.
+            val useAnimEnvelope = expanded || alignPreviewMode
             attachWindow(
                 x = if (useAnimEnvelope) g.animEnvX else g.settledCompactX,
                 y = if (useAnimEnvelope) g.animEnvY else g.settledCompactY,
@@ -1682,7 +1786,7 @@ class IslandOverlayController(
                 h = if (useAnimEnvelope) g.animEnvH else g.settledCompactH,
                 animMode = useAnimEnvelope,
             )
-        } else {
+        } else if (expanded || expandedChanged || alignPreviewMode || animatingOrExpandedMode) {
             ensureAnimationWindowEnvelope()
         }
 
@@ -1707,26 +1811,24 @@ class IslandOverlayController(
 
         if (!wasAttached || forceEntranceTransition) {
             val enterSec = when (preset) {
-                0 -> 0.35f
-                2 -> 0.56f
-                else -> 0.50f
+                0 -> 0.30f
+                2 -> 0.44f
+                else -> 0.38f
             }
-            val baseTension = (1.5f - (g.pillW.toFloat() / g.screenW.toFloat())).coerceIn(0.85f, 1.35f)
-            val enterCurve = if (preset == 0) CurveType.FAST_OUT_SLOW_IN else CurveType.OVERSHOOT_ENTER
-            val tension = if (preset == 2) baseTension * 1.25f else baseTension
-
-            trackX.animateTo(targetX, enterSec, enterCurve, param1 = tension)
-            trackY.animateTo(targetY, enterSec, enterCurve, param1 = tension)
-            trackW.animateTo(targetW, enterSec, enterCurve, param1 = tension)
-            trackH.animateTo(targetH, enterSec, enterCurve, param1 = tension)
-            trackR.animateTo(targetR, enterSec, enterCurve, param1 = tension)
+            // Use smooth non-overshooting FAST_OUT_SLOW_IN inside settledCompact bounds so
+            // the capsule never clips or triggers a post-animation WindowManager jump.
+            trackX.animateTo(targetX, enterSec, CurveType.FAST_OUT_SLOW_IN)
+            trackY.animateTo(targetY, enterSec, CurveType.FAST_OUT_SLOW_IN)
+            trackW.animateTo(targetW, enterSec, CurveType.FAST_OUT_SLOW_IN)
+            trackH.animateTo(targetH, enterSec, CurveType.FAST_OUT_SLOW_IN)
+            trackR.animateTo(targetR, enterSec, CurveType.FAST_OUT_SLOW_IN)
             trackMorphProgress.snapTo(targetMorph)
             trackCapsuleAlpha.animateTo(1f, 0.12f, CurveType.FAST_OUT_SLOW_IN)
             if (expanded) {
                 trackCompactAlpha.animateTo(0f, 0.12f, CurveType.FAST_OUT_SLOW_IN)
                 trackExpandedAlpha.animateTo(1f, 0.28f, CurveType.FAST_OUT_SLOW_IN, delaySec = 0.08f)
             } else {
-                trackCompactAlpha.animateTo(1f, 0.25f, CurveType.FAST_OUT_SLOW_IN)
+                trackCompactAlpha.animateTo(1f, 0.22f, CurveType.FAST_OUT_SLOW_IN)
                 trackExpandedAlpha.animateTo(0f, 0.12f, CurveType.FAST_OUT_SLOW_IN)
             }
         } else if (expandedChanged && expanded) {
@@ -1780,12 +1882,11 @@ class IslandOverlayController(
         }
 
         if (showSecondary) {
-            val secDelay = if (!wasAttached) 0.22f else 0f
-            val secCurve = if (preset == 0) CurveType.FAST_OUT_SLOW_IN else CurveType.OVERSHOOT_ENTER
-            trackSecondarySlide.animateTo(1f, 0.35f, secCurve, param1 = 1.22f, delaySec = secDelay)
-            trackSecondaryAlpha.animateTo(1f, 0.175f, CurveType.FAST_OUT_SLOW_IN, delaySec = secDelay + 0.06f)
+            val secDelay = if (!wasAttached) 0.18f else 0f
+            trackSecondarySlide.animateTo(1f, 0.30f, CurveType.FAST_OUT_SLOW_IN, delaySec = secDelay)
+            trackSecondaryAlpha.animateTo(1f, 0.175f, CurveType.FAST_OUT_SLOW_IN, delaySec = secDelay + 0.05f)
         } else {
-            trackSecondarySlide.animateTo(0f, 0.30f, CurveType.FAST_OUT_SLOW_IN)
+            trackSecondarySlide.animateTo(0f, 0.28f, CurveType.FAST_OUT_SLOW_IN)
             trackSecondaryAlpha.animateTo(0f, 0.18f, CurveType.FAST_OUT_SLOW_IN)
         }
 
@@ -1802,13 +1903,12 @@ class IslandOverlayController(
         hiding = true
         val g = computeGeometry(currentPrimary, showSecondary = false)
         latestGeom = g
-        ensureAnimationWindowEnvelope()
 
-        val hideSec = if (config.springPreset == 0) 0.28f else 0.40f
-        trackCompactAlpha.animateTo(0f, 0.18f, CurveType.FAST_OUT_SLOW_IN)
-        trackExpandedAlpha.animateTo(0f, 0.18f, CurveType.FAST_OUT_SLOW_IN)
-        trackSecondarySlide.animateTo(0f, 0.25f, CurveType.FAST_OUT_SLOW_IN)
-        trackSecondaryAlpha.animateTo(0f, 0.15f, CurveType.FAST_OUT_SLOW_IN)
+        val hideSec = if (config.springPreset == 0) 0.24f else 0.32f
+        trackCompactAlpha.animateTo(0f, 0.16f, CurveType.FAST_OUT_SLOW_IN)
+        trackExpandedAlpha.animateTo(0f, 0.16f, CurveType.FAST_OUT_SLOW_IN)
+        trackSecondarySlide.animateTo(0f, 0.22f, CurveType.FAST_OUT_SLOW_IN)
+        trackSecondaryAlpha.animateTo(0f, 0.14f, CurveType.FAST_OUT_SLOW_IN)
 
         trackX.animateTo(g.dotX, hideSec, CurveType.ACCEL_DECEL_HIDE)
         trackY.animateTo(g.dotY, hideSec, CurveType.ACCEL_DECEL_HIDE)
@@ -1852,6 +1952,12 @@ class IslandOverlayController(
         if (!windowAttached || expanded || hiding || currentPrimary == null) return
         val g = computeGeometry(currentPrimary, showSecondary = currentSecondary != null)
         latestGeom = g
+        if (!animatingOrExpandedMode &&
+            lp.x == g.settledCompactX && lp.y == g.settledCompactY &&
+            lp.width == g.settledCompactW && lp.height == g.settledCompactH
+        ) {
+            return
+        }
         animatingOrExpandedMode = false
         lp.x = g.settledCompactX
         lp.y = g.settledCompactY
@@ -1868,12 +1974,14 @@ class IslandOverlayController(
         val pendingDismiss = swipeDismissPendingId
         if (pendingDismiss != null) {
             swipeDismissPendingId = null
+            expanded = false
+            lastExpanded = false
             trackSwipeX.snapTo(0f)
             trackSwipeAlpha.snapTo(1f)
             stateManager.remove(pendingDismiss)
             return
         }
-        if (hiding || currentPrimary == null || !config.enabled || trackCapsuleAlpha.value <= 0.02f) {
+        if (hiding || currentPrimary == null || !config.enabled || isSuppressed(currentPrimary) || trackCapsuleAlpha.value <= 0.02f) {
             hiding = false
             removeWindowImmediate()
             return
@@ -1972,7 +2080,6 @@ class IslandOverlayController(
         val baseSize = dpF(SHARED_ICON_BASE_DP.toFloat()).coerceAtLeast(1f)
         val t = trackMorphProgress.value.coerceIn(0f, 1f)
 
-        // Compact target bounds (aligned to compactIconSlot with cutout avoidance)
         val iconCircleSize = (g.pillH - dp(12)).coerceIn(dp(20), dp(30)).toFloat()
         val badgeH = (g.pillH - dp(12)).coerceIn(dp(16), dp(24)).toFloat()
         val badgeW = badgeH * 1.42f
@@ -1981,7 +2088,6 @@ class IslandOverlayController(
         val cX = (dp(8) + if (config.cutoutPreset == 0) dp(config.cutoutAvoidDp) else 0).toFloat()
         val cY = (currentCapH - cH) * 0.5f
 
-        // Expanded target bounds (aligned to expandedStdIconSlot / expandedMediaIconSlot / expandedCallIconSlot)
         val expTop = expandedTopPaddingPx().toFloat()
         val eW: Float
         val eH: Float
@@ -2021,7 +2127,6 @@ class IslandOverlayController(
         icon.alpha = 1f
 
         if (sharedIconIsMedia) {
-            // Smoothly morph media cover corners from circular pill (0.5) to rounded square (0.24)
             icon.setCornerFraction(0.5f + (0.24f - 0.5f) * t)
         } else {
             icon.setCornerFraction(0.5f)

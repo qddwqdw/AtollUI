@@ -21,7 +21,7 @@ object IslandIPC {
     const val EXTRA_VERSION = "mod_version"
     const val EXTRA_ACTIVE_MODULES = "active_modules"
 
-    const val MOD_VERSION = "1.0.4"
+    const val MOD_VERSION = "1.0.5"
 }
 
 data class IslandConfig(
@@ -43,6 +43,7 @@ data class IslandConfig(
     val hideContentOnLockscreen: Boolean = false,
     val filterMode: String = "blacklist", // "all", "blacklist", "whitelist"
     val filteredPackages: Set<String> = emptySet(),
+    val autoExpandPackages: Set<String> = emptySet(),
     // Media settings
     val mediaDynamicColor: Boolean = true,
     val mediaShowProgress: Boolean = true,
@@ -52,7 +53,7 @@ data class IslandConfig(
     val offsetYdp: Int = 8,
     // Width (dp) reserved for the physical camera punch-hole (left/center/right)
     val cutoutAvoidDp: Int = 34,
-    // Pill size deltas relative to base 145x38dp (or pillWidthDp x pillHeightDp)
+    // Pill size deltas relative to base pillWidthDp x pillHeightDp
     val sizeAddXdp: Int = 0,
     val sizeAddYdp: Int = 0,
     val pillWidthDp: Int = 145,
@@ -63,6 +64,8 @@ data class IslandConfig(
     val hapticFeedback: Boolean = true,
     val showOnLockscreen: Boolean = false,
     val hideInLandscape: Boolean = true,
+    val autoHideInForegroundApp: Boolean = true,
+    val hideOnNotificationShade: Boolean = true,
     // App theme
     val themeMode: Int = 0, // 0=System, 1=Light, 2=Dark, 3=Monet
 ) {
@@ -100,6 +103,11 @@ data class IslandConfig(
         }
     }
 
+    fun shouldAutoExpand(pkg: String?): Boolean {
+        if (pkg.isNullOrBlank()) return false
+        return pkg in autoExpandPackages
+    }
+
     fun activeModuleSummary(): String {
         if (!enabled) return "已关闭"
         val list = ArrayList<String>(4)
@@ -131,6 +139,9 @@ data class IslandConfig(
         val arr = JSONArray()
         c.filteredPackages.sorted().forEach { arr.put(it) }
         obj.put("filteredPackages", arr)
+        val autoArr = JSONArray()
+        c.autoExpandPackages.sorted().forEach { autoArr.put(it) }
+        obj.put("autoExpandPackages", autoArr)
         obj.put("mediaDynamicColor", c.mediaDynamicColor)
         obj.put("mediaShowProgress", c.mediaShowProgress)
         obj.put("cutoutPreset", c.cutoutPreset)
@@ -147,6 +158,8 @@ data class IslandConfig(
         obj.put("hapticFeedback", c.hapticFeedback)
         obj.put("showOnLockscreen", c.showOnLockscreen)
         obj.put("hideInLandscape", c.hideInLandscape)
+        obj.put("autoHideInForegroundApp", c.autoHideInForegroundApp)
+        obj.put("hideOnNotificationShade", c.hideOnNotificationShade)
         obj.put("themeMode", c.themeMode)
         return obj.toString()
     }
@@ -160,19 +173,23 @@ data class IslandConfig(
     }
 
     companion object {
+        private fun parseStringSet(obj: JSONObject, key: String): Set<String> {
+            val out = LinkedHashSet<String>()
+            val arr = obj.optJSONArray(key)
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val s = arr.optString(i, "").trim()
+                    if (s.isNotEmpty()) out.add(s)
+                }
+            }
+            return out
+        }
+
         fun fromJson(raw: String?): IslandConfig {
             if (raw.isNullOrBlank()) return IslandConfig()
             return try {
                 val obj = JSONObject(raw)
                 val def = IslandConfig()
-                val pkgs = LinkedHashSet<String>()
-                val arr = obj.optJSONArray("filteredPackages")
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        val s = arr.optString(i, "").trim()
-                        if (s.isNotEmpty()) pkgs.add(s)
-                    }
-                }
                 IslandConfig(
                     enabled = obj.optBoolean("enabled", def.enabled),
                     moduleNotification = obj.optBoolean("moduleNotification", def.moduleNotification),
@@ -189,7 +206,8 @@ data class IslandConfig(
                     notifTimeoutMs = obj.optLong("notifTimeoutMs", def.notifTimeoutMs),
                     hideContentOnLockscreen = obj.optBoolean("hideContentOnLockscreen", def.hideContentOnLockscreen),
                     filterMode = obj.optString("filterMode", def.filterMode),
-                    filteredPackages = pkgs,
+                    filteredPackages = parseStringSet(obj, "filteredPackages"),
+                    autoExpandPackages = parseStringSet(obj, "autoExpandPackages"),
                     mediaDynamicColor = obj.optBoolean("mediaDynamicColor", def.mediaDynamicColor),
                     mediaShowProgress = obj.optBoolean("mediaShowProgress", def.mediaShowProgress),
                     cutoutPreset = obj.optInt("cutoutPreset", def.cutoutPreset),
@@ -206,6 +224,8 @@ data class IslandConfig(
                     hapticFeedback = obj.optBoolean("hapticFeedback", def.hapticFeedback),
                     showOnLockscreen = obj.optBoolean("showOnLockscreen", def.showOnLockscreen),
                     hideInLandscape = obj.optBoolean("hideInLandscape", def.hideInLandscape),
+                    autoHideInForegroundApp = obj.optBoolean("autoHideInForegroundApp", def.autoHideInForegroundApp),
+                    hideOnNotificationShade = obj.optBoolean("hideOnNotificationShade", def.hideOnNotificationShade),
                     themeMode = obj.optInt("themeMode", def.themeMode),
                 ).clamped()
             } catch (_: Throwable) {

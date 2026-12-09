@@ -26,6 +26,8 @@ class HookEntry : IXposedHookLoadPackage {
         hookApplicationCreate()
         hookNotificationListener(lpparam.classLoader)
         hookNotificationEntryManager(lpparam.classLoader)
+        hookNotificationShade(lpparam.classLoader)
+        hookTaskStackChanges(lpparam.classLoader)
     }
 
     private fun hookApplicationCreate() {
@@ -121,6 +123,125 @@ class HookEntry : IXposedHookLoadPackage {
             XposedBridge.log("$TAG Hooked NotificationEntryManager fallback in SystemUI")
         } catch (t: Throwable) {
             XposedBridge.log("$TAG hookNotificationEntryManager error: ${t.message}")
+        }
+    }
+
+    /**
+     * Hooks SystemUI notification shade expansion/collapse across Android 9-15 (including ColorOS/HyperOS).
+     */
+    private fun hookNotificationShade(cl: ClassLoader) {
+        // 1. NotificationShadeWindowControllerImpl / StatusBarWindowController: setPanelExpanded(boolean)
+        val shadeWinClasses = arrayOf(
+            "com.android.systemui.shade.NotificationShadeWindowControllerImpl",
+            "com.android.systemui.statusbar.phone.NotificationShadeWindowControllerImpl",
+            "com.android.systemui.statusbar.phone.NotificationShadeWindowController",
+            "com.android.systemui.statusbar.phone.StatusBarWindowController",
+        )
+        for (name in shadeWinClasses) {
+            val cls = XposedHelpers.findClassIfExists(name, cl) ?: continue
+            try {
+                XposedBridge.hookAllMethods(
+                    cls,
+                    "setPanelExpanded",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val expanded = param.args?.firstOrNull() as? Boolean ?: return
+                            IslandEngine.onNotificationShadeChanged(expanded)
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG Hooked shade setPanelExpanded on $name")
+            } catch (_: Throwable) {
+            }
+        }
+
+        // 2. StatusBar / CentralSurfacesImpl: makeExpandedVisible / makeExpandedInvisible
+        val sbClasses = arrayOf(
+            "com.android.systemui.statusbar.phone.CentralSurfacesImpl",
+            "com.android.systemui.statusbar.phone.StatusBar",
+        )
+        for (name in sbClasses) {
+            val cls = XposedHelpers.findClassIfExists(name, cl) ?: continue
+            try {
+                XposedBridge.hookAllMethods(
+                    cls,
+                    "makeExpandedVisible",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            IslandEngine.onNotificationShadeChanged(true)
+                        }
+                    },
+                )
+                XposedBridge.hookAllMethods(
+                    cls,
+                    "makeExpandedInvisible",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            IslandEngine.onNotificationShadeChanged(false)
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG Hooked shade makeExpanded on $name")
+            } catch (_: Throwable) {
+            }
+        }
+
+        // 3. ShadeExpansionStateManager (Android 13-15): updateStateInternal(int)
+        val expMgrClasses = arrayOf(
+            "com.android.systemui.shade.ShadeExpansionStateManager",
+            "com.android.systemui.statusbar.phone.panelstate.PanelExpansionStateManager",
+        )
+        for (name in expMgrClasses) {
+            val cls = XposedHelpers.findClassIfExists(name, cl) ?: continue
+            try {
+                XposedBridge.hookAllMethods(
+                    cls,
+                    "updateStateInternal",
+                    object : XC_MethodHook() {
+                        override fun afterHookedMethod(param: MethodHookParam) {
+                            val state = param.args?.firstOrNull() as? Int ?: return
+                            // STATE_CLOSED = 0, STATE_OPENING = 1, STATE_OPEN = 2
+                            IslandEngine.onNotificationShadeChanged(state != 0)
+                        }
+                    },
+                )
+                XposedBridge.log("$TAG Hooked shade updateStateInternal on $name")
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * Hooks SystemUI's TaskStackChangeListeners so foreground app switches are detected immediately
+     * without polling or requiring Accessibility / UsageStats permissions.
+     */
+    private fun hookTaskStackChanges(cl: ClassLoader) {
+        val candidates = arrayOf(
+            "com.android.systemui.shared.system.TaskStackChangeListeners\$Impl",
+            "com.android.systemui.shared.system.TaskStackChangeListeners",
+        )
+        val methods = arrayOf("onTaskStackChanged", "onTaskMovedToFront", "onActivityPinned")
+        for (name in candidates) {
+            val cls = XposedHelpers.findClassIfExists(name, cl) ?: continue
+            var hookedAny = false
+            for (m in methods) {
+                try {
+                    XposedBridge.hookAllMethods(
+                        cls,
+                        m,
+                        object : XC_MethodHook() {
+                            override fun afterHookedMethod(param: MethodHookParam) {
+                                IslandEngine.onTaskStackChanged()
+                            }
+                        },
+                    )
+                    hookedAny = true
+                } catch (_: Throwable) {
+                }
+            }
+            if (hookedAny) {
+                XposedBridge.log("$TAG Hooked task stack listener on $name")
+            }
         }
     }
 
