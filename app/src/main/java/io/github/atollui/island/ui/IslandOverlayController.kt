@@ -222,7 +222,8 @@ class IslandOverlayController(
         applyCutoutAwarePadding()
         val item = currentPrimary
         if (item != null && screenOn && !landscapeHidden) {
-            bindItemContent(item)
+            // Reference app never rebuilds the window on a preference change: it re-applies layout
+            // params to the existing views. Rebuilding here is what caused the visible flicker.
             recomputeTargets(immediate = false, isConfigRefresh = true)
         }
     }
@@ -636,14 +637,11 @@ class IslandOverlayController(
      * camera side (dynamicSpot's seekGlowX does the same by shifting the whole window).
      */
     private fun applyCutoutAwarePadding() {
+        // Reference app keeps a constant inner padding; side cutouts are handled by moving the whole
+        // window (offsetXdp), not by shifting content inside the pill.
         val row = compactRow ?: return
         val base = dp(7)
-        val avoid = dp(config.cutoutAvoidDp)
-        when (config.cutoutPreset) {
-            0 -> row.setPadding(base + avoid, 0, base, 0)
-            2 -> row.setPadding(base, 0, base + avoid, 0)
-            else -> row.setPadding(base, 0, base, 0)
-        }
+        row.setPadding(base, 0, base, 0)
     }
 
     private fun buildExpandedLayout(parent: FrameLayout) {
@@ -1440,32 +1438,21 @@ class IslandOverlayController(
 
     private fun computeGeometry(item: IslandItem?, showSecondary: Boolean): GeometrySnapshot {
         val screenW = context.resources.displayMetrics.widthPixels
-        val cutoutExtra = if (config.cutoutPreset == 1) 0 else dp(config.cutoutAvoidDp)
-        val pillW = (dp(config.pillWidthDp) + cutoutExtra).coerceAtMost(screenW - dp(16))
-        val pillH = dp(config.pillHeightDp)
-        val rawPillX = when (config.cutoutPreset) {
-            0 -> dp(12) + dp(config.offsetXdp)
-            2 -> screenW - dp(12) - pillW + dp(config.offsetXdp)
-            else -> (screenW - pillW) / 2 + dp(config.offsetXdp)
-        }
-        val pillX = rawPillX.coerceIn(dp(4), (screenW - pillW - dp(4)).coerceAtLeast(dp(4)))
-        val pillY = dp(config.offsetYdp)
+        // dynamicSpot geometry: fixed 145x50dp base + user deltas, single absolute X, no cutout terms.
+        val pillW = (dp(config.pillWidthDp) + dp(config.sizeAddXdp)).coerceAtMost(screenW - dp(8))
+        val pillH = (dp(config.pillHeightDp) + dp(config.sizeAddYdp)).coerceAtLeast(dpF(28f))
+        val pillX = dp(config.offsetXdp).coerceIn(0, (screenW - pillW).coerceAtLeast(0))
+        val pillY = -dp(4) + dp(config.offsetYdp)
 
-        // Punch-hole camera anchor so idle -> triggered grows organically from the cutout
+        // Idle cutout dot grows from the pill's own left edge, exactly like the reference app
         val dotW = (pillH * 0.65f).coerceAtLeast(dpF(18f))
         val dotH = (pillH * 0.72f).coerceAtLeast(dpF(18f))
-        val dotX = when (config.cutoutPreset) {
-            0 -> pillX.toFloat()
-            2 -> pillX + pillW - dotW
-            else -> pillX + (pillW - dotW) * 0.5f
-        }
+        val dotX = pillX.toFloat()
         val dotY = pillY + (pillH - dotH) * 0.5f
 
         val secSize = pillH
         val secGap = dp(8)
-        val secX = if (config.cutoutPreset == 2) {
-            (pillX - secGap - secSize).coerceIn(dp(4), (screenW - secSize - dp(4)).coerceAtLeast(dp(4)))
-        } else {
+        val secX = run {
             val rightCandidate = pillX + pillW + secGap
             if (rightCandidate + secSize <= screenW - dp(4)) {
                 rightCandidate
@@ -1475,7 +1462,8 @@ class IslandOverlayController(
         }
         val secTuckedX = if (secX < pillX) pillX.toFloat() else (pillX + pillW - secSize).toFloat()
 
-        val expW = minOf(dp(348), screenW - dp(20))
+        // Expanded card keeps the same X and width as the pill (reference app never widens it)
+        val expW = pillW
         val expH = when {
             item == null -> dp(96)
             item.moduleType == ModuleType.MEDIA -> dp(if (config.mediaShowProgress) 156 else 132)
@@ -1495,15 +1483,7 @@ class IslandOverlayController(
         } else {
             dpF(config.expandedRadiusDp.toFloat())
         }
-        val pillCenterX = pillX + pillW / 2
-        val expMargin = dp(10) + dp(config.cutoutAvoidDp)
-        val expXMin = if (config.cutoutPreset == 0) expMargin else dp(10)
-        val expXMax = if (config.cutoutPreset == 2) {
-            (screenW - expW - expMargin).coerceAtLeast(expXMin)
-        } else {
-            (screenW - expW - dp(10)).coerceAtLeast(expXMin)
-        }
-        val expX = (pillCenterX - expW / 2).coerceIn(expXMin, expXMax)
+        val expX = pillX
         val expY = pillY
 
         val overshootPad = dp(28)

@@ -59,22 +59,10 @@ fun AppearanceTab(
         item {
             SmallTitle(text = "摄像头挖孔与位置对齐")
             Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                SuperDropdown(
-                    items = listOf("左上角挖孔（ColorOS 默认）", "顶部居中挖孔", "右上角挖孔"),
-                    selectedIndex = config.cutoutPreset,
-                    title = "挖孔位置预设",
-                    summary = "松开下方滑块会自动在状态栏弹出实时位置对齐预览",
-                    onSelectedIndexChange = { idx ->
-                        val defaultX = 0
-                        onUpdateConfig(config.copy(cutoutPreset = idx, offsetXdp = defaultX))
-                        onGeometryPreview()
-                    },
-                )
-
                 GeometrySliderRow(
-                    label = "水平 X 偏移",
+                    label = "水平位置 X（避开摄像头就调这里）",
                     initial = config.offsetXdp.toFloat(),
-                    range = -150f..150f,
+                    range = 0f..360f,
                     onCommit = { v ->
                         onUpdateConfig(config.copy(offsetXdp = v.roundToInt()))
                         onGeometryPreview()
@@ -99,20 +87,20 @@ fun AppearanceTab(
                     },
                 )
                 GeometrySliderRow(
-                    label = "收起胶囊宽度",
-                    initial = config.pillWidthDp.toFloat(),
-                    range = 100f..240f,
+                    label = "宽度增量（基准 145dp）",
+                    initial = config.sizeAddXdp.toFloat(),
+                    range = -40f..80f,
                     onCommit = { v ->
-                        onUpdateConfig(config.copy(pillWidthDp = v.roundToInt()))
+                        onUpdateConfig(config.copy(sizeAddXdp = v.roundToInt()))
                         onGeometryPreview()
                     },
                 )
                 GeometrySliderRow(
-                    label = "收起胶囊高度",
-                    initial = config.pillHeightDp.toFloat(),
-                    range = 26f..48f,
+                    label = "高度增量（基准 50dp）",
+                    initial = config.sizeAddYdp.toFloat(),
+                    range = -10f..40f,
                     onCommit = { v ->
-                        onUpdateConfig(config.copy(pillHeightDp = v.roundToInt()))
+                        onUpdateConfig(config.copy(sizeAddYdp = v.roundToInt()))
                         onGeometryPreview()
                     },
                 )

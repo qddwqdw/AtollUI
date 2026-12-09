@@ -46,12 +46,15 @@ data class IslandConfig(
     val mediaShowProgress: Boolean = true,
     // Appearance & cutout geometry
     val cutoutPreset: Int = 1, // 0=Left, 1=Center, 2=Right
-    val offsetXdp: Int = 0,
-    val offsetYdp: Int = 8,
+    val offsetXdp: Int = 0, // absolute X from the screen's left edge (dynamicSpot seekGlowX)
+    val offsetYdp: Int = 0,
     // Width (dp) the capsule content keeps clear on the cutout side for left/right presets
     val cutoutAvoidDp: Int = 34,
-    val pillWidthDp: Int = 148,
-    val pillHeightDp: Int = 34,
+    // dynamicSpot size deltas: base 145x50dp plus these
+    val sizeAddXdp: Int = 0,
+    val sizeAddYdp: Int = 0,
+    val pillWidthDp: Int = 145,
+    val pillHeightDp: Int = 50,
     val expandedRadiusDp: Int = 32,
     val capsuleStyle: Int = 0, // 0=Obsidian, 1=Translucent Specular
     val springPreset: Int = 1, // 0=Snappy, 1=Apple Fluid, 2=Playful
@@ -72,8 +75,10 @@ data class IslandConfig(
             offsetXdp = offsetXdp.coerceIn(-150, 150),
             offsetYdp = offsetYdp.coerceIn(0, 60),
             cutoutAvoidDp = cutoutAvoidDp.coerceIn(0, 60),
-            pillWidthDp = pillWidthDp.coerceIn(100, 240),
-            pillHeightDp = pillHeightDp.coerceIn(26, 48),
+            sizeAddXdp = sizeAddXdp.coerceIn(-60, 120),
+            sizeAddYdp = sizeAddYdp.coerceIn(-20, 80),
+            pillWidthDp = pillWidthDp.coerceIn(100, 260),
+            pillHeightDp = pillHeightDp.coerceIn(40, 90),
             expandedRadiusDp = expandedRadiusDp.coerceIn(18, 46),
             capsuleStyle = capsuleStyle.coerceIn(0, 1),
             springPreset = springPreset.coerceIn(0, 2),
@@ -129,6 +134,8 @@ data class IslandConfig(
         obj.put("offsetXdp", c.offsetXdp)
         obj.put("offsetYdp", c.offsetYdp)
         obj.put("cutoutAvoidDp", c.cutoutAvoidDp)
+        obj.put("sizeAddXdp", c.sizeAddXdp)
+        obj.put("sizeAddYdp", c.sizeAddYdp)
         obj.put("pillWidthDp", c.pillWidthDp)
         obj.put("pillHeightDp", c.pillHeightDp)
         obj.put("expandedRadiusDp", c.expandedRadiusDp)
@@ -185,6 +192,8 @@ data class IslandConfig(
                     offsetXdp = obj.optInt("offsetXdp", def.offsetXdp),
                     offsetYdp = obj.optInt("offsetYdp", def.offsetYdp),
                     cutoutAvoidDp = obj.optInt("cutoutAvoidDp", def.cutoutAvoidDp),
+                    sizeAddXdp = obj.optInt("sizeAddXdp", def.sizeAddXdp),
+                    sizeAddYdp = obj.optInt("sizeAddYdp", def.sizeAddYdp),
                     pillWidthDp = obj.optInt("pillWidthDp", def.pillWidthDp),
                     pillHeightDp = obj.optInt("pillHeightDp", def.pillHeightDp),
                     expandedRadiusDp = obj.optInt("expandedRadiusDp", def.expandedRadiusDp),
