@@ -56,6 +56,7 @@ class IslandOverlayController(
     private var config = IslandConfig()
     private var screenOn = true
     private var landscapeHidden = false
+    private var lockscreenSuppressed = false
 
     private var currentPrimary: IslandItem? = null
     private var currentSecondary: IslandItem? = null
@@ -229,10 +230,13 @@ class IslandOverlayController(
     }
 
     fun updateDisplayState(isScreenOn: Boolean, isLandscapeHidden: Boolean, isLocked: Boolean) {
-        val prevVisible = this.screenOn && !this.landscapeHidden
+        // dynamicSpot prefPopupLockscreen: with the keyguard up the island stays hidden unless enabled
+        val suppress = isLocked && !config.showOnLockscreen
+        val prevVisible = this.screenOn && !this.landscapeHidden && !this.lockscreenSuppressed
         this.screenOn = isScreenOn
         this.landscapeHidden = isLandscapeHidden
-        val nowVisible = isScreenOn && !isLandscapeHidden
+        this.lockscreenSuppressed = suppress
+        val nowVisible = isScreenOn && !isLandscapeHidden && !suppress
 
         if (!nowVisible) {
             mainHandler.removeCallbacks(liveTickRunnable)

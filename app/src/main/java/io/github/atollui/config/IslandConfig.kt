@@ -59,6 +59,8 @@ data class IslandConfig(
     val capsuleStyle: Int = 0, // 0=Obsidian, 1=Translucent Specular
     val springPreset: Int = 1, // 0=Snappy, 1=Apple Fluid, 2=Playful
     val hapticFeedback: Boolean = true,
+    // dynamicSpot prefPopupLockscreen: default hides popups while the keyguard is up
+    val showOnLockscreen: Boolean = false,
     val hideInLandscape: Boolean = true,
     // App theme
     val themeMode: Int = 0, // 0=System, 1=Light, 2=Dark, 3=Monet
@@ -142,6 +144,7 @@ data class IslandConfig(
         obj.put("capsuleStyle", c.capsuleStyle)
         obj.put("springPreset", c.springPreset)
         obj.put("hapticFeedback", c.hapticFeedback)
+        obj.put("showOnLockscreen", c.showOnLockscreen)
         obj.put("hideInLandscape", c.hideInLandscape)
         obj.put("themeMode", c.themeMode)
         return obj.toString()
@@ -200,6 +203,7 @@ data class IslandConfig(
                     capsuleStyle = obj.optInt("capsuleStyle", def.capsuleStyle),
                     springPreset = obj.optInt("springPreset", def.springPreset),
                     hapticFeedback = obj.optBoolean("hapticFeedback", def.hapticFeedback),
+                    showOnLockscreen = obj.optBoolean("showOnLockscreen", def.showOnLockscreen),
                     hideInLandscape = obj.optBoolean("hideInLandscape", def.hideInLandscape),
                     themeMode = obj.optInt("themeMode", def.themeMode),
                 ).clamped()

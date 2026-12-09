@@ -153,6 +153,12 @@ fun AppearanceTab(
                     summary = "点击、滑动切卡或操作按钮时触发轻量线性马达反馈",
                 )
                 SuperSwitch(
+                    checked = config.showOnLockscreen,
+                    onCheckedChange = { onUpdateConfig(config.copy(showOnLockscreen = it)) },
+                    title = "锁屏时也显示灵动岛",
+                    summary = "关闭时锁屏期间保持隐藏，解锁后恢复（同 dynamicSpot 默认）",
+                )
+                SuperSwitch(
                     checked = config.hideInLandscape,
                     onCheckedChange = { onUpdateConfig(config.copy(hideInLandscape = it)) },
                     title = "横屏全屏自动隐藏",
