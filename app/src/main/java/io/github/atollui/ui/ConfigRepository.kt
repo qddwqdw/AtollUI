@@ -69,6 +69,17 @@ class ConfigRepository(context: Context) {
         }
     }
 
+    fun setAlignMode(active: Boolean) {
+        try {
+            val intent = Intent(IslandIPC.ACTION_ALIGN_MODE).apply {
+                setPackage(SYSTEM_UI_PKG)
+                putExtra(IslandIPC.EXTRA_ALIGN_ACTIVE, active)
+            }
+            appContext.sendBroadcast(intent)
+        } catch (_: Throwable) {
+        }
+    }
+
     fun loadInstalledApps(): List<InstalledAppInfo> {
         val pm = appContext.packageManager
         val list = try {

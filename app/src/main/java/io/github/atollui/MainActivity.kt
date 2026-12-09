@@ -9,8 +9,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -20,8 +25,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import io.github.atollui.config.IslandConfig
 import io.github.atollui.config.IslandIPC
@@ -54,14 +65,14 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides this@MainActivity,
             ) {
-                AtollUiApp()
+                AtollUiApp(lifecycleOwner = this@MainActivity)
             }
         }
     }
 }
 
 @Composable
-private fun AtollUiApp() {
+private fun AtollUiApp(lifecycleOwner: LifecycleOwner) {
     val context = LocalContext.current
     val repository = remember(context) { ConfigRepository(context) }
 
@@ -107,6 +118,26 @@ private fun AtollUiApp() {
         }
     }
 
+    // Keep the real top-of-screen island persistently visible while on the Appearance/Position tab,
+    // and cleanly dismiss align mode when switching away or backgrounding the app.
+    val isPositionTab = selectedTab == 2
+    DisposableEffect(lifecycleOwner, isPositionTab, config.enabled) {
+        val shouldAlign = isPositionTab && config.enabled
+        repository.setAlignMode(shouldAlign)
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> repository.setAlignMode(shouldAlign)
+                Lifecycle.Event.ON_PAUSE -> repository.setAlignMode(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            repository.setAlignMode(false)
+        }
+    }
+
     LaunchedEffect(Unit) {
         repository.pingSystemUI()
     }
@@ -114,7 +145,6 @@ private fun AtollUiApp() {
     val updateConfig: (IslandConfig) -> Unit = { newCfg ->
         val saved = repository.saveAndPush(newCfg)
         config = saved
-        repository.pingSystemUI()
     }
 
     val tabTitles = listOf("AtollUI", "功能模块", "外观与位置", "设置与激活")
@@ -180,7 +210,6 @@ private fun AtollUiApp() {
                         scrollBehavior = scrollBehavior,
                         innerPadding = innerPadding,
                         onUpdateConfig = updateConfig,
-                        onGeometryPreview = { repository.sendPreview("geometry") },
                     )
                     else -> SettingsTab(
                         config = config,
@@ -194,6 +223,25 @@ private fun AtollUiApp() {
                         onResetDefaults = {
                             updateConfig(IslandConfig())
                         },
+                    )
+                }
+
+                // Soft contrasting status-bar backdrop on the Position tab so a dark island is
+                // clearly separated from a pitch-black dark-mode background at the top of the screen.
+                if (isPositionTab) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .windowInsetsTopHeight(WindowInsets.statusBars)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color(0x5538BDF8),
+                                        Color(0x2294A3B8),
+                                    ),
+                                ),
+                            ),
                     )
                 }
 

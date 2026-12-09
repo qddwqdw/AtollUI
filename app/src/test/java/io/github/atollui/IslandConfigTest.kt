@@ -68,7 +68,7 @@ class IslandConfigTest {
         assertEquals(-150, extreme.offsetXdp)
         assertEquals(60, extreme.offsetYdp)
         assertEquals(100, extreme.pillWidthDp)
-        assertEquals(48, extreme.pillHeightDp)
+        assertEquals(90, extreme.pillHeightDp)
         assertEquals(18, extreme.expandedRadiusDp)
         assertEquals(1, extreme.capsuleStyle)
         assertEquals(0, extreme.springPreset)

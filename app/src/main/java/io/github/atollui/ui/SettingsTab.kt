@@ -8,17 +8,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import io.github.atollui.BuildConfig
 import io.github.atollui.config.IslandConfig
+import io.github.atollui.island.ui.IslandIconType
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -61,6 +62,12 @@ fun SettingsTab(
                     selectedIndex = config.themeMode,
                     title = "设置面板配色模式",
                     summary = "仅影响本设置 App 自身界面外观",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.WAVEFORM_STATIC,
+                            containerColor = Color(0xFF7C3AED),
+                        )
+                    },
                     onSelectedIndexChange = { idx ->
                         onUpdateConfig(config.copy(themeMode = idx))
                     },
@@ -74,11 +81,23 @@ fun SettingsTab(
                 SuperArrow(
                     title = "立即同步配置到 SystemUI",
                     summary = "主动向系统界面广播当前 JSON 配置并刷新检测",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.DOWNLOAD_PROGRESS,
+                            containerColor = Color(0xFF0284C7),
+                        )
+                    },
                     onClick = onForceSync,
                 )
                 SuperArrow(
                     title = "恢复默认配置",
                     summary = "将所有开关、边距与动画手感还原至出厂默认值",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.RINGER_SILENT,
+                            containerColor = Color(0xFFDC2626),
+                        )
+                    },
                     onClick = { showResetDialog.value = true },
                 )
             }
@@ -103,7 +122,7 @@ fun SettingsTab(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Apache/MIT 开源重构",
+                        text = "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · MIT 开源",
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )

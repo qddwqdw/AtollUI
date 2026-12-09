@@ -747,6 +747,14 @@ class IslandIconView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun setCornerFraction(fraction: Float) {
+        val clamped = fraction.coerceIn(0f, 0.5f)
+        if (kotlin.math.abs(this.cornerFraction - clamped) > 0.005f) {
+            this.cornerFraction = clamped
+            invalidate()
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()

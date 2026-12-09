@@ -52,7 +52,7 @@ class LiveActivityModule(
                         isPlaying = true,
                         updatedAtMs = System.currentTimeMillis(),
                         compactLayoutStyle = CompactStyle.RECORDING,
-                        iconType = IslandIconType.RECORDING_PILL,
+                        iconType = IslandIconType.RECORDING_CIRCLE,
                         expandedIconType = IslandIconType.RECORDING_CIRCLE,
                     )
                 )

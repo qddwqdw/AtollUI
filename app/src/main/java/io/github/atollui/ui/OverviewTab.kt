@@ -1,11 +1,7 @@
 package io.github.atollui.ui
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,28 +13,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.atollui.config.IslandConfig
+import io.github.atollui.island.ui.IslandIconType
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -57,8 +47,6 @@ fun OverviewTab(
     onPing: () -> Unit,
     onPreview: (String) -> Unit,
 ) {
-    var stageExpanded by remember { mutableStateOf(false) }
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -128,7 +116,7 @@ fun OverviewTab(
             }
         }
 
-        // 2. Master Switch & Zero-KeepAlive Guarantee
+        // 2. Master Switch
         item {
             SmallTitle(text = "总控开关")
             Card(
@@ -142,7 +130,66 @@ fun OverviewTab(
                     },
                     title = "启用 AtollUI 灵动岛",
                     summary = "设置 App 仅用于修改配置，配置保存后可直接划掉或退出，不占后台内存",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.GEOMETRY_ALIGN,
+                            containerColor = Color(0xFF2563EB),
+                        )
+                    },
                 )
+            }
+        }
+
+        // 3. Top Status-Bar Live Previews (triggers real SystemUI island at top of screen, never in-app)
+        item {
+            SmallTitle(text = "顶部灵动岛实时预览")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp,
+                insideMargin = PaddingValues(16.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "点击下方按钮将直接在屏幕顶部弹出真实灵动岛，支持点击展开与手势交互测试",
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    val previewItems = listOf(
+                        Triple("notification", "消息通知", IslandIconType.NOTIFICATION_DEFAULT),
+                        Triple("media", "音乐媒体", IslandIconType.MUSIC_FALLBACK),
+                        Triple("charging", "充电状态", IslandIconType.CHARGING_BOLT_CIRCLE),
+                        Triple("bluetooth", "蓝牙耳机", IslandIconType.HEADPHONES),
+                        Triple("timer", "倒计时", IslandIconType.TIMER_COUNTDOWN),
+                        Triple("call", "语音通话", IslandIconType.CALL_ANSWER_CIRCLE),
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        previewItems.forEach { (key, label, iconType) ->
+                            Button(
+                                onClick = { onPreview(key) },
+                                enabled = config.enabled,
+                                minHeight = 38.dp,
+                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    FeatureIconBadge(
+                                        iconType = iconType,
+                                        containerColor = Color(0xFF1F2430),
+                                        size = 22.dp,
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MiuixTheme.textStyles.body2,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

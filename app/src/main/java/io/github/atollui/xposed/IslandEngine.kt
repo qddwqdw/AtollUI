@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object IslandEngine {
     private const val TAG = "[AtollUI]"
     private const val LOCAL_CONFIG_FILE = "atoll_ui_config.json"
+    private const val ALIGN_PREVIEW_ID = "preview:align"
 
     private val initialized = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -39,6 +40,7 @@ object IslandEngine {
     private var appContext: Context? = null
     @Volatile
     private var currentConfig: IslandConfig = IslandConfig()
+    private var alignModeActive = false
 
     private lateinit var stateManager: IslandStateManager
     private lateinit var overlayController: IslandOverlayController
@@ -154,6 +156,36 @@ object IslandEngine {
         mediaModule.onConfigChanged(currentConfig)
         notificationModule.onConfigChanged(currentConfig)
         systemStateModule.onConfigChanged(currentConfig)
+        if (!currentConfig.enabled && alignModeActive) {
+            setAlignMode(false)
+        }
+    }
+
+    private fun setAlignMode(active: Boolean) {
+        alignModeActive = active && currentConfig.enabled
+        overlayController.setAlignPreviewMode(alignModeActive)
+        if (alignModeActive) {
+            val now = System.currentTimeMillis()
+            stateManager.upsert(
+                IslandItem(
+                    id = ALIGN_PREVIEW_ID,
+                    moduleType = ModuleType.PREVIEW,
+                    priority = IslandItem.PRIORITY_PREVIEW + 1,
+                    title = "位置对齐",
+                    subtitle = "正在顶部实时调节位置、尺寸与摄像头避让",
+                    badgeText = "对齐",
+                    accentColor = 0xFF38BDF8.toInt(),
+                    expiresAtMs = 0L, // Persistent while on AppearanceTab
+                    updatedAtMs = now,
+                    compactLayoutStyle = CompactStyle.STANDARD,
+                    iconType = IslandIconType.GEOMETRY_ALIGN,
+                    expandedIconType = IslandIconType.GEOMETRY_ALIGN,
+                ),
+                nowMs = now,
+            )
+        } else {
+            stateManager.remove(ALIGN_PREVIEW_ID)
+        }
     }
 
     private fun registerIpcReceiver(ctx: Context) {
@@ -176,6 +208,10 @@ object IslandEngine {
                         val type = intent.getStringExtra(IslandIPC.EXTRA_PREVIEW_TYPE) ?: "notification"
                         mainHandler.post { showPreview(type) }
                     }
+                    IslandIPC.ACTION_ALIGN_MODE -> {
+                        val active = intent.getBooleanExtra(IslandIPC.EXTRA_ALIGN_ACTIVE, false)
+                        mainHandler.post { setAlignMode(active) }
+                    }
                 }
             }
         }
@@ -183,6 +219,7 @@ object IslandEngine {
             addAction(IslandIPC.ACTION_CONFIG_UPDATED)
             addAction(IslandIPC.ACTION_PING)
             addAction(IslandIPC.ACTION_PREVIEW)
+            addAction(IslandIPC.ACTION_ALIGN_MODE)
         }
         try {
             if (Build.VERSION.SDK_INT >= 33) {
@@ -302,14 +339,14 @@ object IslandEngine {
                 rightIconType = IslandIconType.CALL_HANDSET,
             )
             "geometry" -> IslandItem(
-                id = "preview:capsule",
+                id = ALIGN_PREVIEW_ID,
                 moduleType = ModuleType.PREVIEW,
-                priority = IslandItem.PRIORITY_PREVIEW,
-                title = "位置尺寸对齐中",
+                priority = IslandItem.PRIORITY_PREVIEW + 1,
+                title = "位置对齐",
                 subtitle = "X=${currentConfig.offsetXdp}dp Y=${currentConfig.offsetYdp}dp",
                 badgeText = "${currentConfig.pillWidthDp}x${currentConfig.pillHeightDp}",
-                accentColor = 0xFF3B82F6.toInt(),
-                expiresAtMs = now + 4500L,
+                accentColor = 0xFF38BDF8.toInt(),
+                expiresAtMs = if (alignModeActive) 0L else now + 4500L,
                 updatedAtMs = now,
                 compactLayoutStyle = CompactStyle.STANDARD,
                 iconType = IslandIconType.GEOMETRY_ALIGN,
@@ -327,6 +364,7 @@ object IslandEngine {
                 updatedAtMs = now,
                 compactLayoutStyle = CompactStyle.STANDARD,
                 iconType = IslandIconType.NOTIFICATION_DEFAULT,
+                expandedIconType = IslandIconType.NOTIFICATION_DEFAULT,
                 rightIconType = IslandIconType.REPLY_BUBBLE,
             )
         }

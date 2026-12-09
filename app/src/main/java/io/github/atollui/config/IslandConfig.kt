@@ -12,14 +12,16 @@ object IslandIPC {
     const val ACTION_PING = "io.github.atollui.ACTION_PING"
     const val ACTION_PONG = "io.github.atollui.ACTION_PONG"
     const val ACTION_PREVIEW = "io.github.atollui.ACTION_PREVIEW"
+    const val ACTION_ALIGN_MODE = "io.github.atollui.ACTION_ALIGN_MODE"
 
     const val EXTRA_CONFIG_JSON = "config_json"
     const val EXTRA_PREVIEW_TYPE = "preview_type"
+    const val EXTRA_ALIGN_ACTIVE = "align_active"
     const val EXTRA_PID = "sysui_pid"
     const val EXTRA_VERSION = "mod_version"
     const val EXTRA_ACTIVE_MODULES = "active_modules"
 
-    const val MOD_VERSION = "1.0.1"
+    const val MOD_VERSION = "1.0.4"
 }
 
 data class IslandConfig(
@@ -46,20 +48,19 @@ data class IslandConfig(
     val mediaShowProgress: Boolean = true,
     // Appearance & cutout geometry
     val cutoutPreset: Int = 1, // 0=Left, 1=Center, 2=Right
-    val offsetXdp: Int = 0, // absolute X from the screen's left edge (dynamicSpot seekGlowX)
-    val offsetYdp: Int = 0,
-    // Width (dp) the capsule content keeps clear on the cutout side for left/right presets
+    val offsetXdp: Int = 0, // horizontal fine offset relative to cutoutPreset anchor (-150..150 dp)
+    val offsetYdp: Int = 8,
+    // Width (dp) reserved for the physical camera punch-hole (left/center/right)
     val cutoutAvoidDp: Int = 34,
-    // dynamicSpot size deltas: base 145x50dp plus these
+    // Pill size deltas relative to base 145x38dp (or pillWidthDp x pillHeightDp)
     val sizeAddXdp: Int = 0,
     val sizeAddYdp: Int = 0,
     val pillWidthDp: Int = 145,
-    val pillHeightDp: Int = 50,
+    val pillHeightDp: Int = 40,
     val expandedRadiusDp: Int = 32,
     val capsuleStyle: Int = 0, // 0=Obsidian, 1=Translucent Specular
     val springPreset: Int = 1, // 0=Snappy, 1=Apple Fluid, 2=Playful
     val hapticFeedback: Boolean = true,
-    // dynamicSpot prefPopupLockscreen: default hides popups while the keyguard is up
     val showOnLockscreen: Boolean = false,
     val hideInLandscape: Boolean = true,
     // App theme
@@ -77,10 +78,10 @@ data class IslandConfig(
             offsetXdp = offsetXdp.coerceIn(-150, 150),
             offsetYdp = offsetYdp.coerceIn(0, 60),
             cutoutAvoidDp = cutoutAvoidDp.coerceIn(0, 60),
-            sizeAddXdp = sizeAddXdp.coerceIn(-60, 120),
-            sizeAddYdp = sizeAddYdp.coerceIn(-20, 80),
+            sizeAddXdp = sizeAddXdp.coerceIn(-40, 80),
+            sizeAddYdp = sizeAddYdp.coerceIn(-10, 40),
             pillWidthDp = pillWidthDp.coerceIn(100, 260),
-            pillHeightDp = pillHeightDp.coerceIn(40, 90),
+            pillHeightDp = pillHeightDp.coerceIn(32, 90),
             expandedRadiusDp = expandedRadiusDp.coerceIn(18, 46),
             capsuleStyle = capsuleStyle.coerceIn(0, 1),
             springPreset = springPreset.coerceIn(0, 2),

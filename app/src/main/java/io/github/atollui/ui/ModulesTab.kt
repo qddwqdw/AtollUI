@@ -1,33 +1,23 @@
 package io.github.atollui.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import io.github.atollui.config.IslandConfig
+import io.github.atollui.island.ui.IslandIconType
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.extra.SuperArrow
 import top.yukonga.miuix.kmp.extra.SuperDropdown
 import top.yukonga.miuix.kmp.extra.SuperSwitch
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -59,41 +49,42 @@ fun ModulesTab(
                     onCheckedChange = { onUpdateConfig(config.copy(moduleNotification = it)) },
                     title = "通知灵动弹窗",
                     summary = "从 SystemUI 内部直接接收消息，无需通知读取权与无障碍",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.NOTIFICATION_DEFAULT,
+                            containerColor = Color(0xFF0284C7),
+                        )
+                    },
                 )
-                var timeoutSec by remember(config.notifTimeoutMs) {
-                    mutableFloatStateOf(config.notifTimeoutMs / 1000f)
-                }
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            text = "胶囊停留时长",
-                            style = MiuixTheme.textStyles.body1,
-                            color = if (config.moduleNotification) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.disabledOnSurface,
+                StepperSliderRow(
+                    label = "胶囊停留时长",
+                    value = (config.notifTimeoutMs / 1000f).roundToInt(),
+                    range = 2..10,
+                    unit = "秒",
+                    enabled = config.moduleNotification,
+                    liveUpdate = false,
+                    leadingIcon = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.TIMER_COUNTDOWN,
+                            containerColor = Color(0xFF9A3412),
                         )
-                        Text(
-                            text = "${timeoutSec.roundToInt()} 秒",
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Slider(
-                        value = timeoutSec,
-                        onValueChange = { timeoutSec = it },
-                        onValueChangeFinished = {
-                            onUpdateConfig(config.copy(notifTimeoutMs = (timeoutSec.roundToInt() * 1000L)))
-                        },
-                        valueRange = 2f..10f,
-                        steps = 7,
-                        enabled = config.moduleNotification,
-                    )
-                }
+                    },
+                    onValueCommit = { sec ->
+                        onUpdateConfig(config.copy(notifTimeoutMs = sec * 1000L))
+                    },
+                )
                 SuperSwitch(
                     checked = config.hideContentOnLockscreen,
                     onCheckedChange = { onUpdateConfig(config.copy(hideContentOnLockscreen = it)) },
                     title = "锁屏隐藏消息正文",
                     summary = "锁定状态下仅显示应用名称，解锁后再查看内容",
                     enabled = config.moduleNotification,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.REPLY_BUBBLE,
+                            containerColor = Color(0xFF334155),
+                        )
+                    },
                 )
                 val filterModes = listOf("全部应用允许", "黑名单（屏蔽所选）", "白名单（仅允许所选）")
                 val modeIdx = when (config.filterMode) {
@@ -107,6 +98,12 @@ fun ModulesTab(
                     title = "应用过滤模式",
                     summary = "控制哪些应用的消息可以弹出灵动岛",
                     enabled = config.moduleNotification,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.GEOMETRY_ALIGN,
+                            containerColor = Color(0xFF1D4ED8),
+                        )
+                    },
                     onSelectedIndexChange = { idx ->
                         val m = when (idx) {
                             0 -> "all"
@@ -120,6 +117,12 @@ fun ModulesTab(
                     title = "选择过滤应用列表",
                     summary = "当前已勾选 ${config.filteredPackages.size} 个应用",
                     enabled = config.moduleNotification && config.filterMode != "all",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.EXPAND_CHEVRON,
+                            containerColor = Color(0xFF475569),
+                        )
+                    },
                     onClick = onOpenAppFilter,
                 )
             }
@@ -134,6 +137,12 @@ fun ModulesTab(
                     onCheckedChange = { onUpdateConfig(config.copy(moduleMedia = it)) },
                     title = "媒体播放胶囊",
                     summary = "展示专辑封面、动态频谱与展开切歌控播",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.MUSIC_FALLBACK,
+                            containerColor = Color(0xFF0284C7),
+                        )
+                    },
                 )
                 SuperSwitch(
                     checked = config.mediaDynamicColor,
@@ -141,6 +150,12 @@ fun ModulesTab(
                     title = "专辑封面动态取色",
                     summary = "根据播放封面主色自动点亮波形与高光描边",
                     enabled = config.moduleMedia,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.WAVEFORM_STATIC,
+                            containerColor = Color(0xFF7C3AED),
+                        )
+                    },
                 )
                 SuperSwitch(
                     checked = config.mediaShowProgress,
@@ -148,6 +163,12 @@ fun ModulesTab(
                     title = "展开时显示播放进度条",
                     summary = "仅在展开且亮屏时刷新进度，收起后零定时唤醒",
                     enabled = config.moduleMedia,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.MEDIA_PLAY,
+                            containerColor = Color(0xFF2563EB),
+                        )
+                    },
                 )
             }
         }
@@ -161,6 +182,12 @@ fun ModulesTab(
                     onCheckedChange = { onUpdateConfig(config.copy(moduleSystemState = it)) },
                     title = "系统状态事件胶囊",
                     summary = "纯事件驱动广播监听，关闭子项即彻底取消监听",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.BATTERY_CIRCLE,
+                            containerColor = Color(0xFF15803D),
+                        )
+                    },
                 )
                 SuperSwitch(
                     checked = config.sysCharging,
@@ -168,6 +195,12 @@ fun ModulesTab(
                     title = "充电接入与充满提醒",
                     summary = "插入/拔出充电器或充满时弹出电量百分比胶囊",
                     enabled = config.moduleSystemState,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.CHARGING_BOLT_CIRCLE,
+                            containerColor = Color(0xFF16A34A),
+                        )
+                    },
                 )
                 SuperSwitch(
                     checked = config.sysBluetooth,
@@ -175,6 +208,12 @@ fun ModulesTab(
                     title = "蓝牙耳机连接与电量",
                     summary = "蓝牙音频连接时展示设备名与耳机电量",
                     enabled = config.moduleSystemState,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.HEADPHONES,
+                            containerColor = Color(0xFF0284C7),
+                        )
+                    },
                 )
                 SuperSwitch(
                     checked = config.sysRinger,
@@ -182,6 +221,12 @@ fun ModulesTab(
                     title = "静音 / 振动 / 响铃切换提示",
                     summary = "系统声音模式变化时短暂弹出状态胶囊",
                     enabled = config.moduleSystemState,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.RINGER_SILENT,
+                            containerColor = Color(0xFFDC2626),
+                        )
+                    },
                 )
             }
         }
@@ -195,6 +240,12 @@ fun ModulesTab(
                     onCheckedChange = { onUpdateConfig(config.copy(moduleLiveActivity = it)) },
                     title = "实时活动长驻胶囊",
                     summary = "关闭不需要的子项可进一步节省电量与唤醒",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.STOPWATCH,
+                            containerColor = Color(0xFFEA580C),
+                        )
+                    },
                 )
                 SuperSwitch(
                     checked = config.liveCall,
@@ -202,6 +253,12 @@ fun ModulesTab(
                     title = "通话状态与快捷操作",
                     summary = "来电与通话过程中常驻计时并支持快速操作",
                     enabled = config.moduleLiveActivity,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.CALL_ANSWER_CIRCLE,
+                            containerColor = Color(0xFF15803D),
+                        )
+                    },
                 )
                 SuperSwitch(
                     checked = config.liveTimer,
@@ -209,6 +266,12 @@ fun ModulesTab(
                     title = "计时器 / 倒计时",
                     summary = "时钟倒计时与秒表实时读秒（息屏自动暂停刷新）",
                     enabled = config.moduleLiveActivity,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.TIMER_COUNTDOWN,
+                            containerColor = Color(0xFFB45309),
+                        )
+                    },
                 )
                 SuperSwitch(
                     checked = config.liveRecording,
@@ -216,6 +279,12 @@ fun ModulesTab(
                     title = "麦克风录音指示",
                     summary = "应用调用录音时展示红色 REC 指示",
                     enabled = config.moduleLiveActivity,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.RECORDING_CIRCLE,
+                            containerColor = Color(0xFFDC2626),
+                        )
+                    },
                 )
                 SuperSwitch(
                     checked = config.liveDownload,
@@ -223,6 +292,12 @@ fun ModulesTab(
                     title = "下载实时进度",
                     summary = "追踪系统与浏览器下载百分比进度",
                     enabled = config.moduleLiveActivity,
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.DOWNLOAD_PROGRESS,
+                            containerColor = Color(0xFF0369A1),
+                        )
+                    },
                 )
             }
         }

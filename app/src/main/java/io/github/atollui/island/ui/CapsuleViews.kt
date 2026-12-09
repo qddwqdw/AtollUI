@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
@@ -16,8 +17,10 @@ import kotlin.math.sin
 
 /**
  * Pure obsidian / Apple-inspired specular-rim rounded pill drawable.
- * Style 0 (Obsidian): pure solid #FF000000 fill with zero visible border (exact dynamicSpot look).
+ * Style 0 (Obsidian): pure solid #FF000000 fill with zero visible border.
  * Style 1 (Translucent Specular): subtle dark gradient + specular top/bottom rim highlights.
+ * Align Mode: adds a high-contrast border, slate tint, and subtle camera cutout guide so the
+ * island remains clearly distinguishable even against a pure black dark-mode background.
  */
 class ObsidianCapsuleDrawable(
     private var cornerRadiusPx: Float,
@@ -32,16 +35,45 @@ class ObsidianCapsuleDrawable(
         style = Paint.Style.STROKE
         strokeWidth = 2f
     }
+    private val alignBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0xFF38BDF8.toInt()
+        strokeWidth = 3f
+    }
+    private val cutoutGuidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0x9938BDF8.toInt()
+        strokeWidth = 2f
+    }
     private val rectF = RectF()
     private var lastHeight = -1f
     private var lastStyle = !glassyStyle
     private var lastAccent = accentColor
+    private var alignHighlight = false
+    private var cutoutPreset = 1
+    private var cutoutAvoidPx = 0f
+    private var currentDensity = 3f
 
-    fun update(cornerRadiusPx: Float, glassyStyle: Boolean, accentColor: Int, density: Float) {
+    fun update(
+        cornerRadiusPx: Float,
+        glassyStyle: Boolean,
+        accentColor: Int,
+        density: Float,
+        alignHighlight: Boolean = false,
+        cutoutPreset: Int = 1,
+        cutoutAvoidPx: Float = 0f,
+    ) {
         this.cornerRadiusPx = cornerRadiusPx
         this.glassyStyle = glassyStyle
         this.accentColor = accentColor
+        this.currentDensity = density
+        this.alignHighlight = alignHighlight
+        this.cutoutPreset = cutoutPreset
+        this.cutoutAvoidPx = cutoutAvoidPx
         this.rimPaint.strokeWidth = 1.2f * density
+        this.alignBorderPaint.strokeWidth = 1.8f * density
+        this.cutoutGuidePaint.strokeWidth = 1.2f * density
+        this.cutoutGuidePaint.pathEffect = DashPathEffect(floatArrayOf(3.5f * density, 3f * density), 0f)
         invalidateSelf()
     }
 
@@ -81,6 +113,36 @@ class ObsidianCapsuleDrawable(
         val b = bounds
         if (b.width() <= 0 || b.height() <= 0) return
         rebuildShaders(b.height().toFloat())
+
+        if (alignHighlight) {
+            // High-contrast slate fill + bright cyan border so the island stands out on pure black
+            val inset = alignBorderPaint.strokeWidth * 0.5f
+            rectF.set(inset, inset, b.width() - inset, b.height() - inset)
+            val r = cornerRadiusPx.coerceAtMost(minOf(rectF.width(), rectF.height()) * 0.5f)
+            val prevShader = fillPaint.shader
+            val prevColor = fillPaint.color
+            fillPaint.shader = null
+            fillPaint.color = 0xF21A202E.toInt()
+            canvas.drawRoundRect(rectF, r, r, fillPaint)
+            fillPaint.shader = prevShader
+            fillPaint.color = prevColor
+            canvas.drawRoundRect(rectF, r, r, alignBorderPaint)
+
+            // Draw subtle dashed camera-cutout avoidance indicator
+            if (cutoutAvoidPx > 4f * currentDensity) {
+                val holeDia = cutoutAvoidPx.coerceAtMost(b.height() * 0.72f)
+                val radius = holeDia * 0.5f
+                val cy = b.height() * 0.5f
+                val cx = when (cutoutPreset) {
+                    0 -> (6f * currentDensity + radius).coerceAtMost(b.width() * 0.5f)
+                    2 -> (b.width() - 6f * currentDensity - radius).coerceAtLeast(b.width() * 0.5f)
+                    else -> b.width() * 0.5f
+                }
+                canvas.drawCircle(cx, cy, radius, cutoutGuidePaint)
+            }
+            return
+        }
+
         if (glassyStyle) {
             val inset = rimPaint.strokeWidth * 0.5f
             rectF.set(inset, inset, b.width() - inset, b.height() - inset)
@@ -97,11 +159,13 @@ class ObsidianCapsuleDrawable(
     override fun setAlpha(alpha: Int) {
         fillPaint.alpha = alpha
         rimPaint.alpha = alpha
+        alignBorderPaint.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         fillPaint.colorFilter = colorFilter
         rimPaint.colorFilter = colorFilter
+        alignBorderPaint.colorFilter = colorFilter
     }
 
     @Deprecated("Deprecated in Java")
@@ -120,7 +184,7 @@ class ObsidianCapsuleDrawable(
 }
 
 /**
- * 6-bar rounded-cap equalizer visualizer matching dynamicSpot's CustomBar with 3-stop horizontal gradient.
+ * 6-bar rounded-cap equalizer visualizer with 3-stop horizontal gradient.
  * Ticks smoothly only when playing, visible, and screen is ON.
  */
 class WaveformView(context: Context) : View(context) {
@@ -215,7 +279,7 @@ class WaveformView(context: Context) : View(context) {
 }
 
 /**
- * Clean 4dp pill progress bar matching dynamicSpot's `progress_background.xml`.
+ * Clean 4dp pill progress bar.
  */
 class CapsuleProgressView(context: Context) : View(context) {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -257,4 +321,3 @@ class CapsuleProgressView(context: Context) : View(context) {
         }
     }
 }
-
