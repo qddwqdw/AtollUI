@@ -274,7 +274,7 @@ object IslandEngine {
                     IslandItem(
                         id = ALIGN_PREVIEW_ID,
                         moduleType = ModuleType.PREVIEW,
-                        priority = IslandItem.PRIORITY_PREVIEW + 1,
+                        priority = IslandItem.PRIORITY_PREVIEW + 10,
                         title = "位置对齐",
                         subtitle = "正在顶部实时调节紧凑与展开卡片的位置、宽高和圆角",
                         badgeText = "对齐",

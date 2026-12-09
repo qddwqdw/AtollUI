@@ -11,6 +11,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Region
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaMetadata
@@ -29,6 +30,7 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.animation.CycleInterpolator
 import android.widget.FrameLayout
@@ -45,6 +47,9 @@ import io.github.atollui.island.modules.MediaModule
 import io.github.atollui.island.physics.CurveType
 import io.github.atollui.island.physics.MorphTrack
 import io.github.atollui.island.physics.SpringFloat
+import java.lang.reflect.Field
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -63,6 +68,7 @@ class IslandOverlayController(
     private var landscapeHidden = false
     private var lockscreenSuppressed = false
     private var alignPreviewMode = false
+    private var alignPreviewExpanded = false
     private var currentForegroundPkg: String? = null
     private var shadeExpanded = false
     private var shadeExpandedAtMs = 0L
@@ -172,6 +178,10 @@ class IslandOverlayController(
     private var winParams: WindowManager.LayoutParams? = null
     private var committedWinX: Int = 0
     private var committedWinY: Int = 0
+    private var internalInsetsHooked = false
+    private var internalInsetsListenerObj: Any? = null
+    private var internalInsetsSetTouchableMethod: Method? = null
+    private var internalInsetsTouchableRegionField: Field? = null
 
     private val autoExpandRunnable = Runnable {
         val item = currentPrimary
@@ -246,8 +256,9 @@ class IslandOverlayController(
 
     fun setAlignPreviewMode(active: Boolean, expandPreview: Boolean = false) {
         val targetExpanded = active && expandPreview
-        if (alignPreviewMode == active && (!active || expanded == targetExpanded)) return
+        if (alignPreviewMode == active && alignPreviewExpanded == targetExpanded && (!active || expanded == targetExpanded)) return
         alignPreviewMode = active
+        alignPreviewExpanded = targetExpanded
         if (active) {
             expanded = targetExpanded
             if (!windowAttached) return
@@ -400,7 +411,9 @@ class IslandOverlayController(
         trackSwipeAlpha.snapTo(1f)
 
         val isNewEvent = prevId != primary.id || prevUpdated != primary.updatedAtMs
-        if (prevId != null && prevId != primary.id && expanded) {
+        if (alignPreviewMode && alignPreviewExpanded) {
+            expanded = true
+        } else if (prevId != null && prevId != primary.id && expanded) {
             if (primary.moduleType == ModuleType.SYSTEM_STATE || primary.moduleType == ModuleType.PREVIEW) {
                 expanded = false
             }
@@ -524,6 +537,7 @@ class IslandOverlayController(
             private var velocityTracker: VelocityTracker? = null
 
             override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+                if (expandedMediaSeekBar?.isScrubbing == true) return false
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         downX = ev.rawX
@@ -691,7 +705,7 @@ class IslandOverlayController(
                         return true
                     }
                     MotionEvent.ACTION_OUTSIDE -> {
-                        if (expanded) {
+                        if (expanded && !(alignPreviewMode && alignPreviewExpanded)) {
                             setExpanded(false)
                         }
                         return false
@@ -707,7 +721,9 @@ class IslandOverlayController(
         }
 
         outer.setOnTouchListener { _, ev ->
-            if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE ||
+            if (alignPreviewMode && alignPreviewExpanded) {
+                false
+            } else if (ev.actionMasked == MotionEvent.ACTION_OUTSIDE ||
                 (ev.actionMasked == MotionEvent.ACTION_DOWN && expanded)
             ) {
                 setExpanded(false)
@@ -839,17 +855,71 @@ class IslandOverlayController(
                 else -> row.setPadding(base, 0, base, 0)
             }
         }
-        compactSpacer?.let { sp ->
-            val minGap = if (config.cutoutPreset == 1) avoid.coerceAtLeast(dp(24)) else dp(8)
-            if (sp.minimumWidth != minGap) {
-                sp.minimumWidth = minGap
-                sp.requestLayout()
-            }
-        }
+        updateCompactSpacerLayout()
         val expTop = expandedTopPaddingPx()
         expandedStdGroup?.setPadding(dp(16), expTop, dp(16), dp(14))
         expandedMediaGroup?.setPadding(dp(16), expTop, dp(16), dp(14))
         expandedCallGroup?.setPadding(dp(14), expTop, dp(14), dp(14))
+    }
+
+    private fun updateCompactSpacerLayout() {
+        val sp = compactSpacer ?: return
+        val lp = sp.layoutParams as? LinearLayout.LayoutParams
+        val avoid = dp(config.cutoutAvoidDp)
+        val leftTextVisible = compactLeftText?.visibility == View.VISIBLE
+        if (config.cutoutPreset == 1) {
+            val minGap = avoid.coerceAtLeast(dp(24))
+            var changed = false
+            if (sp.visibility != View.VISIBLE) {
+                sp.visibility = View.VISIBLE
+                changed = true
+            }
+            if (sp.minimumWidth != minGap) {
+                sp.minimumWidth = minGap
+                changed = true
+            }
+            if (lp != null && (lp.width != 0 || lp.weight != 1f)) {
+                lp.width = 0
+                lp.weight = 1f
+                sp.layoutParams = lp
+            } else if (changed) {
+                sp.requestLayout()
+            }
+        } else if (leftTextVisible) {
+            var changed = false
+            if (sp.visibility != View.GONE) {
+                sp.visibility = View.GONE
+                changed = true
+            }
+            if (sp.minimumWidth != 0) {
+                sp.minimumWidth = 0
+                changed = true
+            }
+            if (lp != null && (lp.width != 0 || lp.weight != 0f)) {
+                lp.width = 0
+                lp.weight = 0f
+                sp.layoutParams = lp
+            } else if (changed) {
+                sp.requestLayout()
+            }
+        } else {
+            var changed = false
+            if (sp.visibility != View.VISIBLE) {
+                sp.visibility = View.VISIBLE
+                changed = true
+            }
+            if (sp.minimumWidth != 0) {
+                sp.minimumWidth = 0
+                changed = true
+            }
+            if (lp != null && (lp.width != 0 || lp.weight != 1f)) {
+                lp.width = 0
+                lp.weight = 1f
+                sp.layoutParams = lp
+            } else if (changed) {
+                sp.requestLayout()
+            }
+        }
     }
 
     private fun expandedTopPaddingPx(): Int {
@@ -1010,10 +1080,35 @@ class IslandOverlayController(
             fontFeatureSettings = "tnum"
             includeFontPadding = false
         }
+        seekBar.seekable = true
+        seekBar.barHeightPx = dpF(4f)
+        seekBar.onSeekChanged = { prog, fromUser ->
+            if (fromUser) {
+                val dur = currentMediaDurationMs()
+                if (dur > 0L) {
+                    val targetMs = ((dur * prog.toLong()) / 1000L).coerceIn(0L, dur)
+                    val rem = (dur - targetMs).coerceAtLeast(0L)
+                    expandedMediaTimeElapsed?.text = formatDurationMs(targetMs)
+                    expandedMediaTimeLeft?.text = "-" + formatDurationMs(rem)
+                }
+            }
+        }
+        seekBar.onSeekCommitted = { prog ->
+            val item = currentPrimary
+            val dur = currentMediaDurationMs()
+            if (item?.mediaController != null && dur > 0L) {
+                val targetMs = ((dur * prog.toLong()) / 1000L).coerceIn(0L, dur)
+                try {
+                    item.mediaController.transportControls.seekTo(targetMs)
+                    triggerHaptic(seekBar)
+                } catch (_: Throwable) {
+                }
+            }
+        }
         seekRow.addView(timeElapsed, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         seekRow.addView(
             seekBar,
-            LinearLayout.LayoutParams(0, dp(4), 1f).apply {
+            LinearLayout.LayoutParams(0, dp(24), 1f).apply {
                 marginStart = dp(8)
                 marginEnd = dp(8)
             },
@@ -1319,6 +1414,7 @@ class IslandOverlayController(
                 }
             }
         }
+        updateCompactSpacerLayout()
     }
 
     private fun bindStandardExpanded(item: IslandItem, dispTitle: String, dispSub: String, maskSensitive: Boolean) {
@@ -1514,9 +1610,11 @@ class IslandOverlayController(
                         val curPos = (st.position + elapsedSinceUpdate).coerceIn(0L, dur)
                         val rem = (dur - curPos).coerceAtLeast(0L)
                         expandedMediaSeekRow?.visibility = View.VISIBLE
-                        expandedMediaSeekBar?.setProgressState(((curPos * 100L) / dur).toInt(), 100, Color.WHITE)
-                        expandedMediaTimeElapsed?.text = formatDurationMs(curPos)
-                        expandedMediaTimeLeft?.text = "-" + formatDurationMs(rem)
+                        if (expandedMediaSeekBar?.isScrubbing != true) {
+                            expandedMediaSeekBar?.setProgressState(((curPos * 1000L) / dur).toInt(), 1000, Color.WHITE)
+                            expandedMediaTimeElapsed?.text = formatDurationMs(curPos)
+                            expandedMediaTimeLeft?.text = "-" + formatDurationMs(rem)
+                        }
                         updatedFromSession = true
                     }
                 } catch (_: Throwable) {
@@ -1532,6 +1630,15 @@ class IslandOverlayController(
                     expandedMediaSeekRow?.visibility = View.GONE
                 }
             }
+        }
+    }
+
+    private fun currentMediaDurationMs(): Long {
+        val mc = currentPrimary?.mediaController ?: return 0L
+        return try {
+            mc.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        } catch (_: Throwable) {
+            0L
         }
     }
 
@@ -1694,6 +1801,7 @@ class IslandOverlayController(
 
     private fun setExpanded(expand: Boolean) {
         val item = currentPrimary
+        if (!expand && alignPreviewMode && alignPreviewExpanded) return
         if (expand && item != null && !item.expandable && !alignPreviewMode) return
         if (expanded == expand) return
         mainHandler.removeCallbacks(autoExpandRunnable)
@@ -1793,13 +1901,12 @@ class IslandOverlayController(
         } else {
             dpF(config.expandedRadiusDp.toFloat())
         }
-        val expBaseX = when (config.cutoutPreset) {
-            0 -> pillX
-            2 -> pillX + pillW - expW
-            else -> (screenW - expW) / 2 + dp(config.offsetXdp)
-        } + dp(config.expandedOffsetXdp)
-        val expX = expBaseX.coerceIn(dp(4), (screenW - expW - dp(4)).coerceAtLeast(dp(4)))
-        val expY = dp(config.expandedOffsetYdp).coerceAtLeast(0)
+        val baseExpCenterX = (screenW / 2) +
+            (if (config.cutoutPreset == 1) dp(config.offsetXdp) else 0) +
+            dp(config.expandedOffsetXdp)
+        val baseExpCenterY = dp(config.expandedOffsetYdp) + baseExpH / 2
+        val expX = (baseExpCenterX - expW / 2).coerceIn(dp(4), (screenW - expW - dp(4)).coerceAtLeast(dp(4)))
+        val expY = (baseExpCenterY - expH / 2).coerceAtLeast(0)
 
         val minContentY = minOf(pillY, expY)
         val maxContentB = maxOf(pillY + pillH, expY + expH)
@@ -2052,6 +2159,21 @@ class IslandOverlayController(
         val rf = rootFrame ?: return
         if (!windowAttached) return
         val g = latestGeom
+        if (internalInsetsHooked) {
+            val neededH = maxOf(g.animEnvY + g.animEnvH + dp(24), dp(360))
+            if (lp.width != g.screenW || lp.height < neededH) {
+                lp.x = 0
+                lp.y = 0
+                lp.width = g.screenW
+                lp.height = maxOf(lp.height, neededH)
+                try {
+                    windowManager.updateViewLayout(rf, lp)
+                } catch (_: Throwable) {
+                }
+            }
+            rf.requestLayout()
+            return
+        }
         if (!animatingOrExpandedMode ||
             lp.x != g.animEnvX || lp.y != g.animEnvY ||
             lp.width != g.animEnvW || lp.height != g.animEnvH
@@ -2075,9 +2197,15 @@ class IslandOverlayController(
     }
 
     private fun shrinkWindowToCompactIfSettled() {
+        val rf = rootFrame ?: return
+        if (internalInsetsHooked) {
+            if (windowAttached) {
+                rf.requestLayout()
+            }
+            return
+        }
         if (alignPreviewMode) return
         val lp = winParams ?: return
-        val rf = rootFrame ?: return
         if (!windowAttached || expanded || hiding || currentPrimary == null) return
         val g = computeGeometry(currentPrimary, showSecondary = currentSecondary != null)
         latestGeom = g
@@ -2097,8 +2225,6 @@ class IslandOverlayController(
             windowManager.updateViewLayout(rf, lp)
         } catch (_: Throwable) {
         }
-        // When size changes, wait for WMS-synchronized rootFrame.onLayout to update committedWinX/Y
-        // atomically on the exact same frame as the resized surface — eliminating the 1-frame collapse jump.
         if (!sizeChanged) {
             committedWinX = lp.x
             committedWinY = lp.y
@@ -2122,7 +2248,9 @@ class IslandOverlayController(
             removeWindowImmediate()
             return
         }
-        if (!expanded && !alignPreviewMode) {
+        if (internalInsetsHooked) {
+            rootFrame?.requestLayout()
+        } else if (!expanded && !alignPreviewMode) {
             shrinkWindowToCompactIfSettled()
         }
     }
@@ -2357,13 +2485,19 @@ class IslandOverlayController(
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
 
-        animatingOrExpandedMode = animMode
+        val hooked = installInternalInsetsListener(rf)
+        val g = latestGeom
+        val attachX = if (hooked) 0 else x
+        val attachY = if (hooked) 0 else y
+        val attachW = if (hooked) g.screenW.coerceAtLeast(w) else w
+        val attachH = if (hooked) maxOf(g.animEnvY + g.animEnvH + dp(24), dp(360), h) else h
+        animatingOrExpandedMode = if (hooked) true else animMode
 
         for (winType in candidateTypes) {
-            val lp = WindowManager.LayoutParams(w, h, winType, flags, PixelFormat.TRANSLUCENT).apply {
+            val lp = WindowManager.LayoutParams(attachW, attachH, winType, flags, PixelFormat.TRANSLUCENT).apply {
                 gravity = Gravity.TOP or Gravity.START
-                this.x = x
-                this.y = y
+                this.x = attachX
+                this.y = attachY
                 title = "AtollUI"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -2372,13 +2506,101 @@ class IslandOverlayController(
             try {
                 windowManager.addView(rf, lp)
                 winParams = lp
-                committedWinX = x
-                committedWinY = y
+                committedWinX = attachX
+                committedWinY = attachY
                 windowAttached = true
                 applyCurrentGeometryToViews()
+                if (hooked) {
+                    rf.requestLayout()
+                }
                 return
             } catch (_: Throwable) {
             }
+        }
+        if (hooked) {
+            uninstallInternalInsetsListener(rf)
+        }
+    }
+
+    private fun installInternalInsetsListener(rf: FrameLayout): Boolean {
+        uninstallInternalInsetsListener(rf)
+        return try {
+            val listenerClass = Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
+            val infoClass = Class.forName("android.view.ViewTreeObserver\$InternalInsetsInfo")
+            val setTouchableMethod = infoClass.getMethod("setTouchableInsets", Int::class.javaPrimitiveType)
+            val regionField = infoClass.getField("touchableRegion")
+            internalInsetsSetTouchableMethod = setTouchableMethod
+            internalInsetsTouchableRegionField = regionField
+
+            val proxy = Proxy.newProxyInstance(
+                listenerClass.classLoader,
+                arrayOf(listenerClass),
+            ) { _, method, args ->
+                if (method.name == "onComputeInternalInsets" && args != null && args.isNotEmpty()) {
+                    applyTouchableRegionInsets(args[0])
+                }
+                null
+            }
+            val addMethod = ViewTreeObserver::class.java.getMethod(
+                "addOnComputeInternalInsetsListener",
+                listenerClass,
+            )
+            addMethod.invoke(rf.viewTreeObserver, proxy)
+            internalInsetsListenerObj = proxy
+            internalInsetsHooked = true
+            true
+        } catch (_: Throwable) {
+            internalInsetsHooked = false
+            internalInsetsListenerObj = null
+            false
+        }
+    }
+
+    private fun uninstallInternalInsetsListener(rf: FrameLayout?) {
+        val listener = internalInsetsListenerObj
+        internalInsetsListenerObj = null
+        internalInsetsHooked = false
+        if (rf == null || listener == null) return
+        try {
+            val listenerClass = Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
+            val removeMethod = ViewTreeObserver::class.java.getMethod(
+                "removeOnComputeInternalInsetsListener",
+                listenerClass,
+            )
+            removeMethod.invoke(rf.viewTreeObserver, listener)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun applyTouchableRegionInsets(inoutInfo: Any) {
+        try {
+            internalInsetsSetTouchableMethod?.invoke(inoutInfo, 3)
+            val region = internalInsetsTouchableRegionField?.get(inoutInfo) as? Region ?: return
+            if (!windowAttached || hiding || currentPrimary == null) {
+                region.setEmpty()
+                return
+            }
+            val pad = dp(4)
+            val stretchX = springDragX.value
+            val stretchY = springDragY.value
+            val shiftX = if (stretchX < 0f) stretchX else 0f
+            val shiftY = if (stretchY < 0f) stretchY else 0f
+            val left = (trackX.value + shiftX + trackSwipeX.value - pad).roundToInt().coerceAtLeast(0)
+            val top = (trackY.value + shiftY - pad).roundToInt().coerceAtLeast(0)
+            val right = (trackX.value + shiftX + trackSwipeX.value + trackW.value + abs(stretchX) + pad).roundToInt()
+            val bottom = (trackY.value + shiftY + trackH.value + abs(stretchY) + pad).roundToInt()
+            region.set(left, top, right.coerceAtLeast(left + 1), bottom.coerceAtLeast(top + 1))
+
+            if (!expanded && trackSecondaryAlpha.value > 0.05f) {
+                val g = latestGeom
+                val secCurX = g.secTuckedX + (g.secX - g.secTuckedX) * trackSecondarySlide.value
+                val sL = (secCurX - pad).roundToInt().coerceAtLeast(0)
+                val sT = (g.pillY + (g.pillH - g.secSize) * 0.5f - pad).roundToInt().coerceAtLeast(0)
+                val sR = (secCurX + g.secSize + pad).roundToInt()
+                val sB = (g.pillY + (g.pillH + g.secSize) * 0.5f + pad).roundToInt()
+                region.op(sL, sT, sR.coerceAtLeast(sL + 1), sB.coerceAtLeast(sT + 1), Region.Op.UNION)
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -2386,6 +2608,7 @@ class IslandOverlayController(
         stopChoreographer()
         cancelMicroAnimators()
         val rf = rootFrame
+        uninstallInternalInsetsListener(rf)
         if (windowAttached && rf != null) {
             try {
                 windowManager.removeViewImmediate(rf)

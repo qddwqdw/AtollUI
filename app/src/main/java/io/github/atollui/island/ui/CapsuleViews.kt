@@ -12,7 +12,9 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.view.MotionEvent
 import android.view.View
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -279,7 +281,7 @@ class WaveformView(context: Context) : View(context) {
 }
 
 /**
- * Clean 4dp pill progress bar.
+ * Clean pill progress bar with optional interactive touch scrubbing.
  */
 class CapsuleProgressView(context: Context) : View(context) {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -290,13 +292,29 @@ class CapsuleProgressView(context: Context) : View(context) {
         style = Paint.Style.FILL
         color = Color.WHITE
     }
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.WHITE
+    }
     private val rectF = RectF()
     private var maxVal: Int = 100
     private var progressVal: Int = 0
 
+    var seekable: Boolean = false
+    var barHeightPx: Float = 0f
+    var isScrubbing: Boolean = false
+        private set
+    var onSeekChanged: ((progress: Int, fromUser: Boolean) -> Unit)? = null
+    var onSeekCommitted: ((progress: Int) -> Unit)? = null
+
     fun setProgressState(progress: Int, max: Int = 100, color: Int = Color.WHITE) {
         val clampedMax = max.coerceAtLeast(1)
         val clampedProg = progress.coerceIn(0, clampedMax)
+        if (isScrubbing) {
+            maxVal = clampedMax
+            fillPaint.color = color
+            return
+        }
         if (maxVal == clampedMax && progressVal == clampedProg && fillPaint.color == color) return
         maxVal = clampedMax
         progressVal = clampedProg
@@ -304,20 +322,73 @@ class CapsuleProgressView(context: Context) : View(context) {
         invalidate()
     }
 
+    private fun updateFromTouchX(x: Float) {
+        val w = width.toFloat().coerceAtLeast(1f)
+        val frac = (x / w).coerceIn(0f, 1f)
+        val next = (frac * maxVal).roundToInt().coerceIn(0, maxVal)
+        if (next != progressVal) {
+            progressVal = next
+            invalidate()
+            onSeekChanged?.invoke(progressVal, true)
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!seekable || !isEnabled) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                isScrubbing = true
+                updateFromTouchX(event.x)
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                updateFromTouchX(event.x)
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                updateFromTouchX(event.x)
+                isScrubbing = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                invalidate()
+                onSeekCommitted?.invoke(progressVal)
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                isScrubbing = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                invalidate()
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val r = h * 0.5f
-        rectF.set(0f, 0f, w, h)
+        val baseBarH = if (barHeightPx > 0f) barHeightPx.coerceAtMost(h) else h
+        val drawBarH = if (isScrubbing) (baseBarH * 1.55f).coerceAtMost(h) else baseBarH
+        val top = (h - drawBarH) * 0.5f
+        val bottom = top + drawBarH
+        val r = drawBarH * 0.5f
+        rectF.set(0f, top, w, bottom)
         canvas.drawRoundRect(rectF, r, r, trackPaint)
 
         val frac = progressVal.toFloat() / maxVal.toFloat()
         if (frac > 0f) {
-            val fillW = (w * frac).coerceAtLeast(h)
-            rectF.set(0f, 0f, fillW.coerceAtMost(w), h)
+            val fillW = (w * frac).coerceAtLeast(drawBarH).coerceAtMost(w)
+            rectF.set(0f, top, fillW, bottom)
             canvas.drawRoundRect(rectF, r, r, fillPaint)
+        }
+        if (isScrubbing) {
+            val thumbR = (drawBarH * 0.85f).coerceAtMost(h * 0.45f)
+            val cx = (w * frac).coerceIn(thumbR, (w - thumbR).coerceAtLeast(thumbR))
+            canvas.drawCircle(cx, h * 0.5f, thumbR, thumbPaint)
         }
     }
 }
