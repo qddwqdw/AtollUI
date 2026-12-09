@@ -80,6 +80,7 @@ private fun AtollUiApp(lifecycleOwner: LifecycleOwner) {
     var config by remember { mutableStateOf(repository.loadConfig()) }
     var status by remember { mutableStateOf(SystemUiStatus()) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var alignPreviewExpanded by remember { mutableStateOf(false) }
     val showAppFilter = remember { mutableStateOf(false) }
     val showAutoExpandPicker = remember { mutableStateOf(false) }
 
@@ -121,22 +122,25 @@ private fun AtollUiApp(lifecycleOwner: LifecycleOwner) {
     }
 
     // Keep the real top-of-screen island persistently visible while on the Appearance/Position tab,
-    // and cleanly dismiss align mode when switching away or backgrounding the app.
+    // supporting both compact pill and expanded card live alignment previews.
     val isPositionTab = selectedTab == 2
+    LaunchedEffect(isPositionTab, config.enabled, alignPreviewExpanded) {
+        val shouldAlign = isPositionTab && config.enabled
+        repository.setAlignMode(shouldAlign, expanded = shouldAlign && alignPreviewExpanded)
+    }
     DisposableEffect(lifecycleOwner, isPositionTab, config.enabled) {
         val shouldAlign = isPositionTab && config.enabled
-        repository.setAlignMode(shouldAlign)
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> repository.setAlignMode(shouldAlign)
-                Lifecycle.Event.ON_PAUSE -> repository.setAlignMode(false)
+                Lifecycle.Event.ON_RESUME -> repository.setAlignMode(shouldAlign, expanded = shouldAlign && alignPreviewExpanded)
+                Lifecycle.Event.ON_PAUSE -> repository.setAlignMode(false, expanded = false)
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            repository.setAlignMode(false)
+            repository.setAlignMode(false, expanded = false)
         }
     }
 
@@ -212,6 +216,8 @@ private fun AtollUiApp(lifecycleOwner: LifecycleOwner) {
                         config = config,
                         scrollBehavior = scrollBehavior,
                         innerPadding = innerPadding,
+                        alignPreviewExpanded = alignPreviewExpanded,
+                        onToggleAlignPreviewExpanded = { alignPreviewExpanded = it },
                         onUpdateConfig = updateConfig,
                     )
                     else -> SettingsTab(

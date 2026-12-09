@@ -36,6 +36,10 @@ class IslandConfigTest {
             offsetYdp = 14,
             pillWidthDp = 166,
             pillHeightDp = 38,
+            expandedOffsetXdp = 18,
+            expandedOffsetYdp = 42,
+            expandedWidthAddDp = -20,
+            expandedHeightAddDp = 24,
             expandedRadiusDp = 28,
             capsuleStyle = 1,
             springPreset = 2,
@@ -59,6 +63,10 @@ class IslandConfigTest {
             offsetYdp = 500,
             pillWidthDp = 10,
             pillHeightDp = 200,
+            expandedOffsetXdp = 500,
+            expandedOffsetYdp = 999,
+            expandedWidthAddDp = -999,
+            expandedHeightAddDp = 999,
             expandedRadiusDp = 5,
             capsuleStyle = 7,
             springPreset = -3,
@@ -72,6 +80,10 @@ class IslandConfigTest {
         assertEquals(60, extreme.offsetYdp)
         assertEquals(100, extreme.pillWidthDp)
         assertEquals(90, extreme.pillHeightDp)
+        assertEquals(120, extreme.expandedOffsetXdp)
+        assertEquals(160, extreme.expandedOffsetYdp)
+        assertEquals(-120, extreme.expandedWidthAddDp)
+        assertEquals(120, extreme.expandedHeightAddDp)
         assertEquals(18, extreme.expandedRadiusDp)
         assertEquals(1, extreme.capsuleStyle)
         assertEquals(0, extreme.springPreset)

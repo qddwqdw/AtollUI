@@ -30,6 +30,8 @@ fun AppearanceTab(
     config: IslandConfig,
     scrollBehavior: ScrollBehavior,
     innerPadding: PaddingValues,
+    alignPreviewExpanded: Boolean,
+    onToggleAlignPreviewExpanded: (Boolean) -> Unit,
     onUpdateConfig: (IslandConfig) -> Unit,
 ) {
     LazyColumn(
@@ -62,12 +64,12 @@ fun AppearanceTab(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "顶部灵动岛已常驻显示",
+                            text = if (alignPreviewExpanded) "顶部展开卡片已常驻预览" else "顶部灵动岛已常驻显示",
                             style = MiuixTheme.textStyles.headline2,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "调节期间顶部岛以青蓝描边高亮边界，虚线环标示摄像头避让区；离开本页自动恢复隐形纯黑。",
+                            text = "调节期间顶部岛以青蓝描边高亮边界，可随时切换紧凑/展开状态实时微调；离开本页自动恢复。",
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -77,7 +79,7 @@ fun AppearanceTab(
         }
 
         item {
-            SmallTitle(text = "摄像头挖孔与位置对齐")
+            SmallTitle(text = "紧凑胶囊位置与摄像头避让")
             Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
                 SuperDropdown(
                     items = listOf(
@@ -95,6 +97,7 @@ fun AppearanceTab(
                         )
                     },
                     onSelectedIndexChange = { idx ->
+                        onToggleAlignPreviewExpanded(false)
                         onUpdateConfig(config.copy(cutoutPreset = idx, offsetXdp = 0))
                     },
                 )
@@ -103,42 +106,118 @@ fun AppearanceTab(
                     value = config.offsetXdp,
                     range = -150..150,
                     unit = "dp",
-                    onValueCommit = { v -> onUpdateConfig(config.copy(offsetXdp = v)) },
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(false)
+                        onUpdateConfig(config.copy(offsetXdp = v))
+                    },
                 )
                 StepperSliderRow(
                     label = "垂直偏移 Y（距屏幕顶部）",
                     value = config.offsetYdp,
                     range = 0..60,
                     unit = "dp",
-                    onValueCommit = { v -> onUpdateConfig(config.copy(offsetYdp = v)) },
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(false)
+                        onUpdateConfig(config.copy(offsetYdp = v))
+                    },
                 )
                 StepperSliderRow(
                     label = "摄像头挖孔避让宽度",
                     value = config.cutoutAvoidDp,
                     range = 0..60,
                     unit = "dp",
-                    onValueCommit = { v -> onUpdateConfig(config.copy(cutoutAvoidDp = v)) },
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(false)
+                        onUpdateConfig(config.copy(cutoutAvoidDp = v))
+                    },
                 )
                 StepperSliderRow(
-                    label = "宽度增量（基准 ${config.pillWidthDp}dp）",
+                    label = "胶囊宽度增量（基准 ${config.pillWidthDp}dp）",
                     value = config.sizeAddXdp,
                     range = -40..80,
                     unit = "dp",
-                    onValueCommit = { v -> onUpdateConfig(config.copy(sizeAddXdp = v)) },
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(false)
+                        onUpdateConfig(config.copy(sizeAddXdp = v))
+                    },
                 )
                 StepperSliderRow(
-                    label = "高度增量（基准 ${config.pillHeightDp}dp）",
+                    label = "胶囊高度增量（基准 ${config.pillHeightDp}dp）",
                     value = config.sizeAddYdp,
                     range = -10..40,
                     unit = "dp",
-                    onValueCommit = { v -> onUpdateConfig(config.copy(sizeAddYdp = v)) },
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(false)
+                        onUpdateConfig(config.copy(sizeAddYdp = v))
+                    },
+                )
+            }
+        }
+
+        item {
+            SmallTitle(text = "展开后位置与尺寸")
+            Card(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                SuperSwitch(
+                    checked = alignPreviewExpanded,
+                    onCheckedChange = onToggleAlignPreviewExpanded,
+                    title = "实时预览展开状态",
+                    summary = "开启后在顶部常驻展开卡片，拖动下方滑块可实时看到变化",
+                    startAction = {
+                        FeatureIconBadge(
+                            iconType = IslandIconType.EXPAND_CHEVRON,
+                            containerColor = Color(0xFF0EA5E9),
+                        )
+                    },
+                )
+                StepperSliderRow(
+                    label = "展开距顶部距离（上边距 Y）",
+                    value = config.expandedOffsetYdp,
+                    range = 0..160,
+                    unit = "dp",
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(true)
+                        onUpdateConfig(config.copy(expandedOffsetYdp = v))
+                    },
+                )
+                StepperSliderRow(
+                    label = "展开水平微调（左右偏移 X）",
+                    value = config.expandedOffsetXdp,
+                    range = -120..120,
+                    unit = "dp",
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(true)
+                        onUpdateConfig(config.copy(expandedOffsetXdp = v))
+                    },
+                )
+                StepperSliderRow(
+                    label = "展开卡片宽度增量",
+                    value = config.expandedWidthAddDp,
+                    range = -120..80,
+                    unit = "dp",
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(true)
+                        onUpdateConfig(config.copy(expandedWidthAddDp = v))
+                    },
+                )
+                StepperSliderRow(
+                    label = "展开卡片高度增量",
+                    value = config.expandedHeightAddDp,
+                    range = -40..120,
+                    unit = "dp",
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(true)
+                        onUpdateConfig(config.copy(expandedHeightAddDp = v))
+                    },
                 )
                 StepperSliderRow(
                     label = "展开卡片圆角",
                     value = config.expandedRadiusDp,
                     range = 18..46,
                     unit = "dp",
-                    onValueCommit = { v -> onUpdateConfig(config.copy(expandedRadiusDp = v)) },
+                    onValueCommit = { v ->
+                        onToggleAlignPreviewExpanded(true)
+                        onUpdateConfig(config.copy(expandedRadiusDp = v))
+                    },
                 )
             }
         }

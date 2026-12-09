@@ -11,6 +11,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.BatteryManager
+import java.io.File
+import kotlin.math.abs
 import io.github.atollui.config.IslandConfig
 import io.github.atollui.island.model.CompactStyle
 import io.github.atollui.island.model.IslandItem
@@ -159,19 +161,25 @@ class SystemStateModule(
             isLow -> "电量低"
             else -> "已断开充电"
         }
-        val sub = if (pct >= 0) "当前电量 $pct%" else ""
-        val accent = when {
-            isFull || isCharging -> 0xFF64FD47.toInt()
-            isLow -> 0xFFFF3D33.toInt()
-            else -> 0xFFFFFFFF.toInt()
+        val powerInfo = if (isCharging) appContext?.let { ChargingPowerReader.read(it) } else null
+        val sub = when {
+            powerInfo != null && powerInfo.watts > 0.1f ->
+                String.format("实时功率 %.1fW · %.2fV · %.2fA", powerInfo.watts, powerInfo.volts, powerInfo.amps)
+            isCharging && pct >= 0 -> "当前电量 $pct% · 正在监测充电功率..."
+            pct >= 0 -> "当前电量 $pct%"
+            else -> ""
         }
-        val pillBatteryIcon = when {
+        val accent = when {
+            isFull || isCharging -> 0xFF34D399.toInt()
+            isLow -> 0xFFFB7185.toInt()
+            else -> 0xFFF8FAFC.toInt()
+        }
+        val ringIcon = when {
             isFull -> IslandIconType.BATTERY_FULL
             isCharging -> IslandIconType.BATTERY_CHARGING
             isLow -> IslandIconType.BATTERY_LOW
             else -> IslandIconType.BATTERY_DISCHARGING
         }
-        val expIcon = if (isCharging && !isFull) IslandIconType.CHARGING_BOLT_CIRCLE else IslandIconType.BATTERY_CIRCLE
 
         stateManager.upsert(
             IslandItem(
@@ -183,12 +191,14 @@ class SystemStateModule(
                 badgeText = if (pct >= 0) "$pct%" else "",
                 accentColor = accent,
                 progress = if (pct >= 0) pct else -1,
-                expiresAtMs = now + 3200L,
+                expiresAtMs = now + if (isCharging) 4200L else 3000L,
                 updatedAtMs = now,
                 compactLayoutStyle = CompactStyle.SYSTEM_TEXT_LEFT,
-                iconType = expIcon,
-                expandedIconType = expIcon,
-                rightIconType = pillBatteryIcon,
+                iconType = ringIcon,
+                expandedIconType = ringIcon,
+                rightIconType = IslandIconType.NONE,
+                expandable = isCharging || isFull,
+                liveChargingPower = isCharging,
             ),
             nowMs = now,
         )
@@ -225,7 +235,7 @@ class SystemStateModule(
                 title = shortName,
                 subtitle = if (bat >= 0) "$rawName · 电量 $bat%" else "$rawName · 设备已连接",
                 badgeText = if (bat >= 0) "$bat%" else "",
-                accentColor = 0xFF64FD47.toInt(),
+                accentColor = 0xFF38BDF8.toInt(),
                 progress = if (bat >= 0) bat else -1,
                 expiresAtMs = now + 3500L,
                 updatedAtMs = now,
@@ -243,9 +253,9 @@ class SystemStateModule(
         if (mode == -1 || mode == lastRingerMode) return
         lastRingerMode = mode
         val (title, color, iconType, shake) = when (mode) {
-            AudioManager.RINGER_MODE_SILENT -> RingerMeta("静音", 0xFFF23E24.toInt(), IslandIconType.RINGER_SILENT, true)
-            AudioManager.RINGER_MODE_VIBRATE -> RingerMeta("振动", 0xFFF23E24.toInt(), IslandIconType.RINGER_VIBRATE, true)
-            else -> RingerMeta("响铃", 0xFFFFFFFF.toInt(), IslandIconType.RINGER_SOUND, false)
+            AudioManager.RINGER_MODE_SILENT -> RingerMeta("静音", 0xFFFB7185.toInt(), IslandIconType.RINGER_SILENT, true)
+            AudioManager.RINGER_MODE_VIBRATE -> RingerMeta("振动", 0xFFFBBF24.toInt(), IslandIconType.RINGER_VIBRATE, true)
+            else -> RingerMeta("响铃", 0xFFF8FAFC.toInt(), IslandIconType.RINGER_SOUND, false)
         }
         val now = System.currentTimeMillis()
         stateManager.upsert(
@@ -263,6 +273,7 @@ class SystemStateModule(
                 iconType = iconType,
                 expandedIconType = iconType,
                 shakeOnShow = shake,
+                expandable = false,
             ),
             nowMs = now,
         )
@@ -277,8 +288,8 @@ class SystemStateModule(
         val dndOn = filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
             filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
         val title = if (dndOn) "勿扰已开启" else "勿扰已关闭"
-        val color = if (dndOn) 0xFFA78BFA.toInt() else 0xFFFFFFFF.toInt()
-        val iconType = if (dndOn) IslandIconType.RINGER_SILENT else IslandIconType.RINGER_SOUND
+        val color = if (dndOn) 0xFFA78BFA.toInt() else 0xFFF8FAFC.toInt()
+        val iconType = if (dndOn) IslandIconType.DND_MOON else IslandIconType.RINGER_SOUND
         val now = System.currentTimeMillis()
         stateManager.upsert(
             IslandItem(
@@ -295,6 +306,7 @@ class SystemStateModule(
                 iconType = iconType,
                 expandedIconType = iconType,
                 shakeOnShow = dndOn,
+                expandable = false,
             ),
             nowMs = now,
         )
@@ -306,4 +318,58 @@ class SystemStateModule(
         val iconType: IslandIconType,
         val shake: Boolean,
     )
+}
+
+data class ChargingPowerInfo(
+    val watts: Float,
+    val volts: Float,
+    val amps: Float,
+    val batteryPct: Int,
+)
+
+object ChargingPowerReader {
+    fun read(context: Context): ChargingPowerInfo? {
+        return try {
+            val sticky = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = sticky?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = (sticky?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
+            val pct = if (level >= 0) (level * 100) / scale else -1
+
+            val rawMv = sticky?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
+            var volts = when {
+                rawMv > 100 -> rawMv / 1000f
+                rawMv in 1..20 -> rawMv.toFloat()
+                else -> readSysfsFloat("/sys/class/power_supply/battery/voltage_now", 1_000_000f)
+            }
+            if (volts <= 0f) volts = 4.2f
+
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            val rawCur = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: Int.MIN_VALUE
+            var amps = when {
+                rawCur == Int.MIN_VALUE || rawCur == 0 ->
+                    readSysfsFloat("/sys/class/power_supply/battery/current_now", 1_000_000f)
+                abs(rawCur) > 20_000 -> abs(rawCur) / 1_000_000f
+                else -> abs(rawCur) / 1_000f
+            }
+            if (amps < 0f) amps = abs(amps)
+            val watts = volts * amps
+            if (watts in 0.1f..260f) {
+                ChargingPowerInfo(watts = watts, volts = volts, amps = amps, batteryPct = pct)
+            } else {
+                ChargingPowerInfo(watts = 0f, volts = volts, amps = amps, batteryPct = pct)
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun readSysfsFloat(path: String, divisorIfMicro: Float): Float {
+        return try {
+            val raw = File(path).takeIf { it.exists() && it.canRead() }?.readText()?.trim()?.toFloatOrNull() ?: return 0f
+            val v = abs(raw)
+            if (v > 20_000f) v / divisorIfMicro else if (v > 100f) v / 1000f else v
+        } catch (_: Throwable) {
+            0f
+        }
+    }
 }

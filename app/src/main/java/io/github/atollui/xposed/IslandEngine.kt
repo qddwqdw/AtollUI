@@ -263,28 +263,31 @@ object IslandEngine {
         }
     }
 
-    private fun setAlignMode(active: Boolean) {
+    private fun setAlignMode(active: Boolean, expanded: Boolean = false) {
+        val wasActive = alignModeActive
         alignModeActive = active && currentConfig.enabled
-        overlayController.setAlignPreviewMode(alignModeActive)
+        overlayController.setAlignPreviewMode(alignModeActive, expanded && alignModeActive)
         if (alignModeActive) {
-            val now = System.currentTimeMillis()
-            stateManager.upsert(
-                IslandItem(
-                    id = ALIGN_PREVIEW_ID,
-                    moduleType = ModuleType.PREVIEW,
-                    priority = IslandItem.PRIORITY_PREVIEW + 1,
-                    title = "位置对齐",
-                    subtitle = "正在顶部实时调节位置、尺寸与摄像头避让",
-                    badgeText = "对齐",
-                    accentColor = 0xFF38BDF8.toInt(),
-                    expiresAtMs = 0L,
-                    updatedAtMs = now,
-                    compactLayoutStyle = CompactStyle.STANDARD,
-                    iconType = IslandIconType.GEOMETRY_ALIGN,
-                    expandedIconType = IslandIconType.GEOMETRY_ALIGN,
-                ),
-                nowMs = now,
-            )
+            if (!wasActive) {
+                val now = System.currentTimeMillis()
+                stateManager.upsert(
+                    IslandItem(
+                        id = ALIGN_PREVIEW_ID,
+                        moduleType = ModuleType.PREVIEW,
+                        priority = IslandItem.PRIORITY_PREVIEW + 1,
+                        title = "位置对齐",
+                        subtitle = "正在顶部实时调节紧凑与展开卡片的位置、宽高和圆角",
+                        badgeText = "对齐",
+                        accentColor = 0xFF38BDF8.toInt(),
+                        expiresAtMs = 0L,
+                        updatedAtMs = now,
+                        compactLayoutStyle = CompactStyle.STANDARD,
+                        iconType = IslandIconType.GEOMETRY_ALIGN,
+                        expandedIconType = IslandIconType.GEOMETRY_ALIGN,
+                    ),
+                    nowMs = now,
+                )
+            }
         } else {
             stateManager.remove(ALIGN_PREVIEW_ID)
         }
@@ -312,7 +315,8 @@ object IslandEngine {
                     }
                     IslandIPC.ACTION_ALIGN_MODE -> {
                         val active = intent.getBooleanExtra(IslandIPC.EXTRA_ALIGN_ACTIVE, false)
-                        mainHandler.post { setAlignMode(active) }
+                        val expanded = intent.getBooleanExtra(IslandIPC.EXTRA_ALIGN_EXPANDED, false)
+                        mainHandler.post { setAlignMode(active, expanded) }
                     }
                 }
             }
@@ -379,14 +383,16 @@ object IslandEngine {
                 title = "正在充电",
                 subtitle = "超级闪充 · 当前电量 88%",
                 badgeText = "88%",
-                accentColor = 0xFF64FD47.toInt(),
+                accentColor = 0xFF34D399.toInt(),
                 progress = 88,
                 expiresAtMs = now + 4500L,
                 updatedAtMs = now,
                 compactLayoutStyle = CompactStyle.SYSTEM_TEXT_LEFT,
-                iconType = IslandIconType.CHARGING_BOLT_CIRCLE,
-                expandedIconType = IslandIconType.CHARGING_BOLT_CIRCLE,
-                rightIconType = IslandIconType.BATTERY_CHARGING,
+                iconType = IslandIconType.BATTERY_CHARGING,
+                expandedIconType = IslandIconType.BATTERY_CHARGING,
+                rightIconType = IslandIconType.NONE,
+                expandable = true,
+                liveChargingPower = true,
             )
             "bluetooth" -> IslandItem(
                 id = "preview:capsule",
@@ -395,7 +401,7 @@ object IslandEngine {
                 title = "AirPods Pro",
                 subtitle = "蓝牙设备已连接 · 电量 90%",
                 badgeText = "90%",
-                accentColor = 0xFF64FD47.toInt(),
+                accentColor = 0xFF34D399.toInt(),
                 progress = 90,
                 expiresAtMs = now + 4500L,
                 updatedAtMs = now,

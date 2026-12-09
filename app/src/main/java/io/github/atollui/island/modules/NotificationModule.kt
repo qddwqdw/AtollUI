@@ -116,7 +116,7 @@ class NotificationModule(
                 accentColor = accent,
                 icon = icon,
                 expiresAtMs = now + config.notifTimeoutMs,
-                contentIntent = n.contentIntent,
+                contentIntent = n.contentIntent ?: n.fullScreenIntent,
                 actions = actions,
                 isSensitive = sensitive,
                 packageName = sbn.packageName,

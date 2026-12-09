@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.atollui"
         minSdk = 28
         targetSdk = 35
-        versionCode = 105
-        versionName = "1.0.5"
+        versionCode = 200
+        versionName = "2.0.0"
     }
 
     signingConfigs {

@@ -58,6 +58,8 @@ data class IslandItem(
     val rightIconType: IslandIconType = IslandIconType.NONE,
     val shakeOnShow: Boolean = false,
     val autoExpand: Boolean = false,
+    val expandable: Boolean = true,
+    val liveChargingPower: Boolean = false,
 ) {
     companion object {
         const val PRIORITY_PREVIEW = 110

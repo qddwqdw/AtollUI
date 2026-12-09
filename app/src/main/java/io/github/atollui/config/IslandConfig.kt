@@ -17,11 +17,12 @@ object IslandIPC {
     const val EXTRA_CONFIG_JSON = "config_json"
     const val EXTRA_PREVIEW_TYPE = "preview_type"
     const val EXTRA_ALIGN_ACTIVE = "align_active"
+    const val EXTRA_ALIGN_EXPANDED = "align_expanded"
     const val EXTRA_PID = "sysui_pid"
     const val EXTRA_VERSION = "mod_version"
     const val EXTRA_ACTIVE_MODULES = "active_modules"
 
-    const val MOD_VERSION = "1.0.5"
+    const val MOD_VERSION = "2.0.0"
 }
 
 data class IslandConfig(
@@ -47,7 +48,7 @@ data class IslandConfig(
     // Media settings
     val mediaDynamicColor: Boolean = true,
     val mediaShowProgress: Boolean = true,
-    // Appearance & cutout geometry
+    // Appearance & compact cutout geometry
     val cutoutPreset: Int = 1, // 0=Left, 1=Center, 2=Right
     val offsetXdp: Int = 0, // horizontal fine offset relative to cutoutPreset anchor (-150..150 dp)
     val offsetYdp: Int = 8,
@@ -58,6 +59,11 @@ data class IslandConfig(
     val sizeAddYdp: Int = 0,
     val pillWidthDp: Int = 145,
     val pillHeightDp: Int = 40,
+    // Expanded capsule geometry
+    val expandedOffsetXdp: Int = 0, // horizontal fine offset when expanded (-120..120 dp)
+    val expandedOffsetYdp: Int = 8, // distance from top edge when expanded (0..160 dp)
+    val expandedWidthAddDp: Int = 0, // width delta relative to adaptive base width (-120..80 dp)
+    val expandedHeightAddDp: Int = 0, // height delta relative to card content height (-40..120 dp)
     val expandedRadiusDp: Int = 32,
     val capsuleStyle: Int = 0, // 0=Obsidian, 1=Translucent Specular
     val springPreset: Int = 1, // 0=Snappy, 1=Apple Fluid, 2=Playful
@@ -85,6 +91,10 @@ data class IslandConfig(
             sizeAddYdp = sizeAddYdp.coerceIn(-10, 40),
             pillWidthDp = pillWidthDp.coerceIn(100, 260),
             pillHeightDp = pillHeightDp.coerceIn(32, 90),
+            expandedOffsetXdp = expandedOffsetXdp.coerceIn(-120, 120),
+            expandedOffsetYdp = expandedOffsetYdp.coerceIn(0, 160),
+            expandedWidthAddDp = expandedWidthAddDp.coerceIn(-120, 80),
+            expandedHeightAddDp = expandedHeightAddDp.coerceIn(-40, 120),
             expandedRadiusDp = expandedRadiusDp.coerceIn(18, 46),
             capsuleStyle = capsuleStyle.coerceIn(0, 1),
             springPreset = springPreset.coerceIn(0, 2),
@@ -152,6 +162,10 @@ data class IslandConfig(
         obj.put("sizeAddYdp", c.sizeAddYdp)
         obj.put("pillWidthDp", c.pillWidthDp)
         obj.put("pillHeightDp", c.pillHeightDp)
+        obj.put("expandedOffsetXdp", c.expandedOffsetXdp)
+        obj.put("expandedOffsetYdp", c.expandedOffsetYdp)
+        obj.put("expandedWidthAddDp", c.expandedWidthAddDp)
+        obj.put("expandedHeightAddDp", c.expandedHeightAddDp)
         obj.put("expandedRadiusDp", c.expandedRadiusDp)
         obj.put("capsuleStyle", c.capsuleStyle)
         obj.put("springPreset", c.springPreset)
@@ -190,6 +204,7 @@ data class IslandConfig(
             return try {
                 val obj = JSONObject(raw)
                 val def = IslandConfig()
+                val parsedOffsetY = obj.optInt("offsetYdp", def.offsetYdp)
                 IslandConfig(
                     enabled = obj.optBoolean("enabled", def.enabled),
                     moduleNotification = obj.optBoolean("moduleNotification", def.moduleNotification),
@@ -212,12 +227,16 @@ data class IslandConfig(
                     mediaShowProgress = obj.optBoolean("mediaShowProgress", def.mediaShowProgress),
                     cutoutPreset = obj.optInt("cutoutPreset", def.cutoutPreset),
                     offsetXdp = obj.optInt("offsetXdp", def.offsetXdp),
-                    offsetYdp = obj.optInt("offsetYdp", def.offsetYdp),
+                    offsetYdp = parsedOffsetY,
                     cutoutAvoidDp = obj.optInt("cutoutAvoidDp", def.cutoutAvoidDp),
                     sizeAddXdp = obj.optInt("sizeAddXdp", def.sizeAddXdp),
                     sizeAddYdp = obj.optInt("sizeAddYdp", def.sizeAddYdp),
                     pillWidthDp = obj.optInt("pillWidthDp", def.pillWidthDp),
                     pillHeightDp = obj.optInt("pillHeightDp", def.pillHeightDp),
+                    expandedOffsetXdp = obj.optInt("expandedOffsetXdp", def.expandedOffsetXdp),
+                    expandedOffsetYdp = if (obj.has("expandedOffsetYdp")) obj.optInt("expandedOffsetYdp", def.expandedOffsetYdp) else parsedOffsetY,
+                    expandedWidthAddDp = obj.optInt("expandedWidthAddDp", def.expandedWidthAddDp),
+                    expandedHeightAddDp = obj.optInt("expandedHeightAddDp", def.expandedHeightAddDp),
                     expandedRadiusDp = obj.optInt("expandedRadiusDp", def.expandedRadiusDp),
                     capsuleStyle = obj.optInt("capsuleStyle", def.capsuleStyle),
                     springPreset = obj.optInt("springPreset", def.springPreset),
