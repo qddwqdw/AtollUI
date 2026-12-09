@@ -1440,7 +1440,7 @@ class IslandOverlayController(
         val screenW = context.resources.displayMetrics.widthPixels
         // dynamicSpot geometry: fixed 145x50dp base + user deltas, single absolute X, no cutout terms.
         val pillW = (dp(config.pillWidthDp) + dp(config.sizeAddXdp)).coerceAtMost(screenW - dp(8))
-        val pillH = (dp(config.pillHeightDp) + dp(config.sizeAddYdp)).coerceAtLeast(dpF(28f))
+        val pillH = (dp(config.pillHeightDp) + dp(config.sizeAddYdp)).coerceAtLeast(dp(28))
         val pillX = dp(config.offsetXdp).coerceIn(0, (screenW - pillW).coerceAtLeast(0))
         val pillY = -dp(4) + dp(config.offsetYdp)
 
