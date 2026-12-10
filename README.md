@@ -55,18 +55,41 @@ AtollUI 内置 **左上 / 居中 / 右上** 三向挖孔预设，紧凑胶囊左
 
 ## 界面一览
 
-| 场景 | 紧凑态 | 展开态 |
-| --- | --- | --- |
-| **音乐** | <img src="docs/assets/scenes/01-music-compact.png" width="300"> | <img src="docs/assets/scenes/01-music-expanded.png" width="330"> |
-| **通知** | <img src="docs/assets/scenes/02-notify-compact.png" width="300"> | <img src="docs/assets/scenes/02-notify-expanded.png" width="330"> |
-| **充电** | <img src="docs/assets/scenes/03-charge-compact.png" width="300"> | <img src="docs/assets/scenes/03-charge-expanded.png" width="330"> |
-| **通话** | <img src="docs/assets/scenes/04-call-compact.png" width="300"> | <img src="docs/assets/scenes/04-call-expanded.png" width="330"> |
-| **倒计时** | <img src="docs/assets/scenes/05-timer-compact.png" width="300"> | <img src="docs/assets/scenes/05-timer-expanded.png" width="330"> |
-| **蓝牙 / 下载** | <img src="docs/assets/scenes/06-bt-compact.png" width="300"> | <img src="docs/assets/scenes/06-download-expanded.png" width="330"> |
+下面每组都是「状态栏里的紧凑态」+「拉开的展开态」，同一时刻同一块屏幕。
+
+**音乐** — 圆形专辑封面 + 随封面取色的频谱；拉开是完整播放器，进度条按住可拖。
+
+<img src="docs/assets/scenes/01-music-compact.png" width="100%">
+<img src="docs/assets/scenes/01-music-expanded.png" width="100%">
+
+**通知** — 应用图标 + 三点气泡，展开后是标题、正文和两个操作按钮，点击直达应用。
+
+<img src="docs/assets/scenes/02-notify-compact.png" width="100%">
+<img src="docs/assets/scenes/02-notify-expanded.png" width="100%">
+
+**充电** — 环形进度跟着电流涨，右侧百分比；拉开看实时功率。
+
+<img src="docs/assets/scenes/03-charge-compact.png" width="100%">
+<img src="docs/assets/scenes/03-charge-expanded.png" width="100%">
+
+**通话** — 绿色听筒 + 等宽计时，展开是 92dp 的矮卡片，扬声器与挂断分列两端。
+
+<img src="docs/assets/scenes/04-call-compact.png" width="100%">
+<img src="docs/assets/scenes/04-call-expanded.png" width="100%">
+
+**倒计时** — 琥珀色计时器与剩余时间，展开可暂停或取消。
+
+<img src="docs/assets/scenes/05-timer-compact.png" width="100%">
+<img src="docs/assets/scenes/05-timer-expanded.png" width="100%">
+
+**蓝牙 / 下载** — 耳机连上显示电量与蓝牙符文；下载则是一条蓝色环形进度，展开看速度和百分比。
+
+<img src="docs/assets/scenes/06-bt-compact.png" width="100%">
+<img src="docs/assets/scenes/06-download-expanded.png" width="100%">
 
 不可展开的纯状态胶囊，一屏放下六种：静音、振动、响铃、勿扰、对齐高亮，以及双活动时主胶囊旁边 8dp 距离的 36×36dp 副气泡。
 
-<img src="docs/assets/scenes/07-status-row.png" width="820">
+<img src="docs/assets/scenes/07-status-row.png" width="100%">
 
 ---
 
